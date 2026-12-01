@@ -81,6 +81,22 @@ const LAYOUT = {
       5: [[215, 300], [405, 40], [800, 32], [1195, 40], [1385, 300]],
     },
   },
+  // Handy hochkant: schmale Bühne (430 breit), Höhe folgt dem Bildschirm – fast 1:1, damit Schrift und Knöpfe groß bleiben
+  phone: {
+    name: "phone", w: 430, h: 930,
+    trick: { x: 215, y: 430, rx: 118, ry: 100 },
+    trickN: { 5: { x: 215, y: 470, rx: 118, ry: 88 }, 6: { x: 215, y: 470, rx: 118, ry: 88 } },
+    deck: { center: [215, 400, 1.15], aside: [64, 218, 0.85] },
+    deckAside: { 3: [64, 218, 0.85], 4: [64, 218, 0.85], 5: [58, 318, 0.7], 6: [58, 318, 0.7] },
+    bidboard: [215, 304],
+    trumpPick: [215, 480],
+    seats: {
+      2: [[108, 60], [322, 60]],
+      3: [[73, 60], [215, 60], [357, 60]],
+      4: [[108, 60], [322, 60], [108, 160], [322, 160]],
+      5: [[73, 60], [215, 60], [357, 60], [108, 160], [322, 160]],
+    },
+  },
   port: {
     name: "port", w: 800, h: 1560,
     trick: { x: 400, y: 770, rx: 225, ry: 130 },
@@ -101,8 +117,22 @@ let stageScale = 1;
 function fit() {
   const w = innerWidth, h = innerHeight;
   const port = h > w * 1.15;
-  const nl = port ? LAYOUT.port : LAYOUT.land;
-  if (nl !== L) { L = nl; $("#stage").classList.toggle("port", port); if (G) render(); }
+  const phone = port && w < 700;
+  const nl = phone ? LAYOUT.phone : port ? LAYOUT.port : LAYOUT.land;
+  const st = $("#stage");
+  if (phone) {
+    const nh = Math.round(Math.min(1000, Math.max(760, (LAYOUT.phone.w * h) / w)));
+    if (nh !== LAYOUT.phone.h || st.style.height !== `${nh}px`) { LAYOUT.phone.h = nh; st.style.height = `${nh}px`; }
+  } else st.style.height = "";
+  if (nl !== L) {
+    L = nl;
+    st.classList.toggle("port", port && !phone);
+    st.classList.toggle("phone", phone);
+    // Handy: Rundeninfo nach oben links, Deck-Knopf zu den Knöpfen oben rechts
+    if (phone) { st.appendChild($("#plaque")); $("#top-buttons").prepend($("#deckbtn")); }
+    else { $("#dock").appendChild($("#plaque")); $("#dock").appendChild($("#deckbtn")); }
+    if (G) render();
+  }
   stageScale = Math.min(w / L.w, h / L.h);
   if (window.FX) FX.resize();
   if (window.BG) BG.resize();
@@ -467,14 +497,14 @@ function renderBidboard() {
 
 function trickSlot(p) {
   // Gleichmäßig um die Tischmitte, im Uhrzeigersinn ab „unten“ (du) – wie die Sitzordnung
-  const t = L.trick;
+  const t = (L.trickN && L.trickN[G.n]) || L.trick;
   const a = Math.PI / 2 + (p * 2 * Math.PI) / G.n;
   const k = 1 + ((trickW() / 84) - 1) * 0.6;   // größere Karten → Kreis wächst mit
   const side = L.name === "land" ? 34 * Math.abs(Math.cos(a)) : 0;   // seitliche Karten (Berta, Hilde) etwas tiefer
   return { x: t.x + t.rx * k * Math.cos(a), y: t.y + t.ry * k * Math.sin(a) + side, rot: isMe(p) ? -3 : ((p * 37) % 13) - 6 };
 }
 
-const trickW = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--trick-w")) || 130;
+const trickW = () => parseFloat(getComputedStyle($("#stage")).getPropertyValue("--trick-w")) || 130;
 function renderTrick() {
   const box = $("#trick");
   box.innerHTML = "";
@@ -565,7 +595,7 @@ function renderHand() {
   }
   const legal = myLegal();
   box.classList.toggle("mine-turn", !!legal);
-  const W0 = box.clientWidth || (L.name === "port" ? 740 : 940);
+  const W0 = box.clientWidth || (L.name === "phone" ? 414 : L.name === "port" ? 740 : 940);
   // Nichts geändert? Dann die Karten stehen lassen – sonst springen sie unter der Maus neu
   // (Hover-Anhebung startet von vorn) und ein Klick kann zwischen Drücken und Loslassen verloren gehen.
   const premovable = !legal && !hidden && (G.phase === "play" || G.phase === "trickDone" || (G.phase === "bid" && G.bids[0] !== null));
@@ -575,16 +605,31 @@ function renderHand() {
   box.innerHTML = "";
   const cw = parseFloat(getComputedStyle($("#stage")).getPropertyValue("--own-w")) || 104;
   const n = hand.length;
-  const step = n > 1 ? Math.min(cw + 10, (W0 - cw) / (n - 1)) : 0;
-  const total = cw + step * (n - 1);
-  const x0 = (W0 - total) / 2;
+  // Handy: eine Reihe über die volle Breite, solange von jeder Karte genug zu sehen ist (Zahl unten links);
+  // sonst zwei Reihen – die obere liegt vorne und verdeckt nur den oberen Teil der unteren.
+  const phone = L.name === "phone";
+  const minStep = cw * 0.42;
+  const rows = phone && n > 1 && (W0 - cw) / (n - 1) < minStep ? 2 : 1;
+  const perRow = rows === 2 ? Math.ceil(n / 2) : n;
+  const ch = cw * 1.5, rowGap = ch * 0.5;
+  if (phone) box.style.height = `${Math.round(rows === 2 ? ch + rowGap + 14 : ch + 14)}px`;
+  else box.style.height = "";
+  const place = (i) => {
+    const r = rows === 2 && i >= perRow ? 1 : 0;
+    const k = r ? i - perRow : i, m = r ? n - perRow : perRow;
+    const step = m > 1 ? Math.min(cw + (phone ? 4 : 10), (W0 - cw) / (m - 1)) : 0;
+    const x0 = (W0 - (cw + step * (m - 1))) / 2;
+    return { x: x0 + k * step, bottom: rows === 2 && r === 0 ? rowGap : 0, z: rows === 2 && r === 0 ? 100 + k : k + 1 };
+  };
   hand.forEach((c, i) => {
     const ok = legal && legal.includes(c);
     const cls = legal ? (ok ? "ok" : "no") : "";
     const isTrump = !hidden && intro.flipped && G.trump !== null && c < 52 && W.suitOf(c) === G.trump;
     const d = el("div", `hc ${cls} ${isTrump ? "trump" : ""} ${hidden ? "mystery" : ""} ${premove === c ? "pre" : ""}`, hidden ? cardHTML(null) + `<span class="qm">?</span>` : cardHTML(c));
-    d.style.left = `${x0 + i * step}px`;
-    d.style.zIndex = i + 1;
+    const pos = place(i);
+    d.style.left = `${pos.x}px`;
+    if (phone) d.style.bottom = `${pos.bottom}px`;   // sonst gilt die Höhe aus dem CSS
+    d.style.zIndex = pos.z;
     d.style.setProperty("--i", i);
     d.dataset.c = c;
     if (!TOUCH) {

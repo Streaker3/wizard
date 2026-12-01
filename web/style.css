@@ -1630,3 +1630,126 @@ body.startbg-on #overlay:has(.panel.start) { overflow: hidden; }
 .rp-btns { display: flex; gap: 8px; margin-top: 14px; }
 .rp-btns .bigbtn { flex: 1; margin: 0; }
 @media (max-width: 560px) { .rv-cr { grid-template-columns: 96px 1fr 40px; } .rv-head { flex-direction: column; text-align: center; } .rv-row .rv-ch small { display: none; } }
+
+/* ======================================================================================
+   HANDY HOCHKANT (#stage.phone): eigene schmale Bühne (430 breit), fast 1:1 skaliert.
+   Ziele: Schrift ≥ 14px, Tippflächen ≥ 44px, Hand über die volle Breite, nichts überlappt die Hand.
+   ====================================================================================== */
+#stage.phone { width: 430px; border-radius: 0; --own-w: 92px; --mid-w: 72px; --trick-w: 80px; }
+#stage.phone::before { background: radial-gradient(ellipse at 50% 40%, #2f2a44 0%, #1a1729 60%, #0d0b16 100%); filter: none; border-radius: 0; box-shadow: none; }
+#stage.phone::after { left: 0; right: 0; top: 0; bottom: 0; border-radius: 0; }
+
+/* Oben rechts: Deck, Block, Einstellungen – 44px hoch */
+#stage.phone #top-buttons { right: 8px; top: 8px; gap: 6px; }
+#stage.phone #top-buttons .round { height: 44px; min-width: 44px; font-size: 16px; padding: 0 10px; }
+#stage.phone #block-btn { font-size: 0 !important; width: 44px; padding: 0 !important; }
+#stage.phone #block-btn::before { content: "📜"; font-size: 20px; }
+#stage.phone #menu-toggle { font-size: 20px !important; }
+#stage.phone #menu { width: 300px; right: 0; font-size: 16px; }
+#stage.phone #menu .m-item, #stage.phone #menu .seg button { min-height: 44px; font-size: 16px; }
+#stage.phone #menu .m-lbl { font-size: 14px; }
+#stage.phone #deckbtn { position: relative; width: 44px; height: 44px; min-height: 0; padding: 0; margin: 0; display: grid; place-items: center;
+  background: #17132e; border: 3px solid var(--px-edge); border-radius: 8px; box-shadow: 0 4px 0 var(--px-shadow); grid-area: auto; }
+#stage.phone #deckbtn .dlbl, #stage.phone #deckbtn .dcnt { display: none; }
+#stage.phone #deckbtn .dstack { position: relative; width: 22px; height: 30px; margin: 0; transform: none; }
+#stage.phone #deckbtn .dstack .wc { --w: 20px; position: absolute; left: 0; top: 0; }
+
+/* Oben links: Runde + Trumpf + Angesagt als kompakte Leiste */
+#stage.phone #plaque { position: absolute; left: 8px; top: 8px; width: auto; max-width: 262px; height: 44px; padding: 0 10px; z-index: 20;
+  display: flex; flex-direction: row; align-items: center; gap: 10px; text-align: left; margin: 0; }
+#stage.phone #plaque .pq-round { display: flex; align-items: baseline; gap: 4px; min-width: 0; }
+#stage.phone #plaque .pq-round .lbl { display: none; }
+#stage.phone #plaque .big { font-size: 22px !important; line-height: 1; }
+#stage.phone #plaque .big small { font-size: 14px !important; }
+#stage.phone #plaque .pq-rows { display: flex; flex-direction: column; gap: 1px; }
+#stage.phone #plaque .pq-rows .row { font-size: 13px !important; margin: 0; gap: 6px; justify-content: flex-start; }
+#stage.phone #plaque .pq-rows .row:nth-child(3) { display: none; }
+#stage.phone #plaque .row b { font-size: 15px; }
+#stage.phone #plaque .schip { font-size: 13px; }
+#stage.phone #plaque .lastbtn { position: absolute; left: 0; top: 52px; margin: 0; min-height: 36px; font-size: 14px !important; padding: 4px 12px; white-space: nowrap; }
+
+/* Gegner: nebeneinander, großer Avatar und Name, Ansage und Stiche lesbar; verdeckte Handkarten entfallen */
+#stage.phone .seat { width: 136px; gap: 4px; }
+#stage.phone .seat-head { gap: 6px; width: 100%; justify-content: center; }
+#stage.phone .seat .avatar-wrap { width: 42px !important; height: 42px !important; flex: none; }
+#stage.phone .seat .avatar { width: 42px !important; height: 42px !important; }
+#stage.phone .seat .badge { font-size: 9px; }
+#stage.phone .seat .nameplate { min-width: 0; padding: 3px 8px; }
+#stage.phone .seat .nameplate > b { font-size: 16px; }
+#stage.phone .seat .nameplate .sub { font-size: 13px; }
+#stage.phone .seat .nameplate .pts { font-size: 14px; }
+#stage.phone .seat .startag { font-size: 10px; }
+#stage.phone .seat .coins { max-width: 136px; min-height: 22px; gap: 2px; }
+#stage.phone .seat .coins .lbl { font-size: 13px; padding: 1px 7px; }
+#stage.phone .seat .coins .lbl b { font-size: 15px; }
+#stage.phone .seat .coin { transform: scale(.85); }
+#stage.phone .seat .seat-cards { position: absolute; right: 2px; top: -6px; gap: 0; }
+#stage.phone .seat .backs { display: none; }
+#stage.phone .seat .tricks { width: 26px; height: 34px; }
+#stage.phone .seat .tricks .wc { --w: 22px; }
+#stage.phone .seat .tricks .cnt { font-size: 12px; min-width: 18px; height: 18px; }
+#stage.phone .seat .bubble { left: 50%; top: 104%; right: auto; transform: translateX(-50%); font-size: 18px; z-index: 30; }
+#stage.phone .seat .bubble::before { display: none; }
+
+/* Stich in der Mitte */
+#stage.phone #trick .who { font-size: 13px; }
+#stage.phone #trick .lead-hint { font-size: 16px; }
+#stage.phone #trump-lbl { font-size: 15px; top: 168px; }
+
+/* Ansage-Tafel: unter den Gegnern, über dem Stich-Bereich – verdeckt nie die Hand */
+#stage.phone #bidboard { min-width: 0; width: 414px; max-width: 414px; padding: 10px; }
+#stage.phone #bidboard .bt, #stage.phone .bsum { font-size: 15px; }
+#stage.phone .bchips { gap: 6px; }
+#stage.phone .bchip { width: 92px; }
+#stage.phone .bchip .bn { font-size: 14px; }
+#stage.phone .bchip .v { font-size: 22px; }
+#stage.phone #bidboard .bq { font-size: 17px; }
+#stage.phone #bidboard .btns { gap: 6px; flex-wrap: wrap; justify-content: center; }
+#stage.phone #bidboard .btn.bidn { min-width: 48px; height: 48px; font-size: 22px; }
+#stage.phone #bidboard.pick { min-width: 0; width: 414px; }
+#stage.phone #bidboard .btn.suit.big { font-size: 17px; min-height: 48px; padding: 8px 14px; }
+
+/* Untere Leiste: du + Sortieren in einer Zeile, darunter die Hand über die volle Breite */
+#stage.phone #dock { left: 0; right: 0; bottom: 0; height: auto; border-radius: 14px 14px 0 0; border-bottom: none;
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); gap: 6px 8px;
+  grid-template-columns: 1fr auto; grid-template-rows: auto auto; grid-template-areas: "me sort" "hand hand"; }
+#stage.phone #dock #me-plate { grid-area: me; position: relative; left: auto; top: auto; bottom: auto; flex-direction: row; align-items: center; gap: 8px; min-width: 0; }
+#stage.phone #dock #me-plate .avatar-wrap { width: 46px; height: 46px; }
+#stage.phone #dock #me-plate .avatar { width: 46px !important; height: 46px !important; }
+#stage.phone #dock #me-plate .me-name { font-size: 17px; }
+#stage.phone #dock #me-plate .pts { font-size: 16px !important; }
+#stage.phone #dock #me-plate .ptl { font-size: 13px; }
+#stage.phone #dock #me-plate .coins { max-width: 210px; }
+#stage.phone #dock #me-plate .coins .lbl { font-size: 14px; }
+#stage.phone #dock #me-plate .coins .lbl b { font-size: 16px; }
+#stage.phone #dock #me-plate .tricks { width: 30px; height: 40px; }
+#stage.phone #dock #me-plate .tricks .wc { --w: 26px; }
+#stage.phone #dock #me-plate .bubble { top: -34px; font-size: 18px; }
+#stage.phone #sortbar { grid-area: sort; position: static; display: flex; align-items: center; gap: 6px; transform: none; padding: 0; background: none; box-shadow: none; border: none; }
+#stage.phone #sortbar > span { display: none; }
+#stage.phone #sortbar .btn.small { min-height: 44px; min-width: 66px; font-size: 16px !important; padding: 0 12px; }
+#stage.phone #dock #hand { grid-area: hand; position: relative; left: auto; right: auto; bottom: auto; width: 100%; }
+#stage.phone #dock #hand .hc { bottom: 0; }
+#stage.phone #hand .hc.ok:hover { transform: translateY(-16px); }
+#stage.phone #hand .hc:not(.ok):hover { transform: none; }
+#stage.phone .hand-empty { font-size: 15px; }
+#stage.phone #toasts { left: 8px; right: 8px; width: auto; top: 112px; bottom: auto; }
+#stage.phone .toast { font-size: 15px; }
+#stage.phone #log { left: 0; right: 0; top: 0; bottom: 0; width: auto; font-size: 16px; }
+
+/* Querformat (und Tablet): Hintergrund füllt auch die Ränder neben der Bühne statt schwarzer Balken */
+body::before { content: ""; position: fixed; inset: -20px; z-index: -1; pointer-events: none;
+  background: linear-gradient(rgba(20,14,48,.55), rgba(5,4,12,.75)), url("assets/tisch.webp") center / cover no-repeat;
+  filter: grayscale(.6) blur(8px) brightness(.7); }
+/* Handy: Gegner-Schilder schmaler (Punkte ohne Wort), Startmarke nur als goldener Rahmen */
+#stage.phone .seat .nameplate .sub { font-size: 0; }
+#stage.phone .seat .nameplate .sub .pts { font-size: 15px; }
+#stage.phone .seat .nameplate .sub .pts::after { content: " Pkt"; font-size: 12px; color: var(--ink-soft); }
+#stage.phone .seat .startag { display: none; }
+#stage.phone .seat .badge.dealer { position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%); font-size: 8px; padding: 1px 4px; }
+#stage.phone .seat .avatar-wrap { position: relative; }
+/* Handy: Rundeninfo bleibt in ihrer Ecke; Trumpf steht dort schon, daher kein extra Schild am Stapel */
+#stage.phone #plaque .pq-round { flex: none; }
+#stage.phone #plaque .tag { display: none; }
+#stage.phone #plaque .pq-rows { min-width: 0; overflow: hidden; }
+#stage.phone #trump-lbl { display: none; }
