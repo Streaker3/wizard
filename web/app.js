@@ -429,6 +429,7 @@ function renderCenter() {
   let tag = "";
   if (allBid) tag = sum > G.round ? `<span class="tag hi">${sum - G.round} zu viel</span>` : sum < G.round ? `<span class="tag lo">${G.round - sum} übrig</span>` : `<span class="tag eq">genau</span>`;
   const pl = $("#plaque");
+  pl.classList.toggle("mini", L.name === "pland" && G.n >= 6);
   const endBtn = G.phase === "roundDone" ? `<button class="btn small primary lastbtn" id="show-res2">Abrechnung</button>`
     : G.phase === "gameOver" ? `<button class="btn small primary lastbtn" id="show-end2">Ergebnis</button>`
     : G.lastTrick ? `<button class="btn small lastbtn" id="last-trick">↺ Letzter Stich</button>` : "";
@@ -552,7 +553,19 @@ function renderBidboard() {
   bb.classList.toggle("hold", hold);
   bb.classList.toggle("show", on);
   if (!on) { bb.innerHTML = ""; return; }
-  const [x, y] = L.bidboard;
+  let [x, y] = L.bidboard;
+  const hellR1 = G.opts.hellsehen && G.round === 1 && G.phase === "bid";
+  bb.classList.toggle("inhand", false);
+  if (hellR1 && L.name === "phone" && G.n >= 5) y = 362 + (L.sa ? L.sa.t : 0);   // unter der Reihe der offenen Gegnerkarten
+  if (hellR1 && L.name === "pland") {
+    // quer: Tafel in den Bereich der eigenen Hand (dort liegt nur eine Karte, die rutscht nach rechts)
+    const d = $("#dock"), sb = $("#sortbar");
+    const left = (sb ? sb.offsetLeft + sb.offsetWidth : 210) + d.offsetLeft + 12;
+    const right = d.offsetLeft + d.offsetWidth - (parseFloat(getComputedStyle($("#stage")).getPropertyValue("--own-w")) || 82) - 24 - (L.sa ? L.sa.r : 0);
+    x = (left + right) / 2; y = dockTop() + 6;
+    $("#stage").style.setProperty("--bbw", `${Math.round(right - left)}px`);
+    bb.classList.add("inhand");
+  }
   bb.style.left = `${x}px`;
   bb.style.top = `${y}px`;
   const order = Array.from({ length: G.n }, (_, i) => (G.dealer + 1 + i) % G.n);
@@ -603,6 +616,7 @@ if (window.ResizeObserver) {
 const dockTop = () => { const d = $("#dock"); return d && d.offsetHeight ? d.offsetTop : L.h; };
 /** Handy: Tafel so weit hochschieben, dass sie mit Abstand über dem eigenen Kasten endet */
 function keepAboveDock(el, y) {
+  if (el.classList.contains("inhand")) { el.dataset.y = ""; el.classList.remove("tight"); return; }   // liegt absichtlich im Handbereich
   el.dataset.y = y;
   el.style.top = `${y}px`;
   el.classList.remove("tight");
@@ -611,7 +625,8 @@ function keepAboveDock(el, y) {
   if (y + el.offsetHeight <= lim) return;
   // zu eng: Tafel kompakter (ohne Bilder und Balken) und notfalls über die Gegner-Schilder – sie zeigt ja alle Ansagen
   el.classList.add("tight");
-  const minTop = L.name === "pland" ? 46 : G && G.n >= 5 ? 262 : 158;   // unter den Gegner-Schildern bleiben
+  const hellRow = G && G.opts.hellsehen && G.round === 1 && G.n >= 5;
+  const minTop = L.name === "pland" ? 46 : hellRow ? 362 + (L.sa ? L.sa.t : 0) : G && G.n >= 5 ? 262 : 158;   // unter den Gegnern (und offenen Karten) bleiben
   el.style.top = `${Math.max(minTop, Math.min(y, lim - el.offsetHeight))}px`;
 }
 
@@ -706,9 +721,20 @@ function renderSortBar() {
   }
   // Handy: „Letzter Stich“ als kleiner Knopf neben dem Sortieren (oben wäre er über den Gegnern)
   const last = onPhone() && G.lastTrick && G.phase !== "roundDone" && G.phase !== "gameOver" ? `<button class="btn small lastt" title="Letzter Stich">↺</button>` : "";
-  bar.innerHTML = `<span>Sortieren</span>${last}<button class="btn small ${sortMode === "rang" ? "primary" : ""}" data-sort="rang">Rang</button><button class="btn small ${sortMode === "farbe" ? "primary" : ""}" data-sort="farbe">Farbe</button>`;
+  // hochkant: alle Karten in einer Reihe (an/aus)
+  const one = L.name === "phone" ? `<button class="btn small onerow ${oneRow ? "primary" : ""}" title="Alle Karten in einer Reihe"><i></i></button>` : "";
+  bar.innerHTML = `<span>Sortieren</span>${last}${one}<button class="btn small ${sortMode === "rang" ? "primary" : ""}" data-sort="rang">Rang</button><button class="btn small ${sortMode === "farbe" ? "primary" : ""}" data-sort="farbe">Farbe</button>`;
   const lt = bar.querySelector(".lastt");
   if (lt) lt.onclick = showLastTrick;
+  const ob = bar.querySelector(".onerow");
+  if (ob) ob.onclick = () => {
+    oneRow = !oneRow;
+    store.set("wz-onerow", oneRow ? "1" : "0");
+    Snd.play("card");
+    $("#hand").dataset.key = "";
+    renderHand();
+    if (G) { renderTrick(); renderBidboard(); }
+  };
   bar.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => {
     sortMode = b.dataset.sort;
     store.set("wz-sort", sortMode);
@@ -757,7 +783,8 @@ function renderHand() {
     const r = rows === 2 && i >= perRow ? 1 : 0;
     const k = r ? i - perRow : i, m = r ? n - perRow : perRow;
     const step = m > 1 ? Math.min(cw + (phone ? 4 : 10), (W0 - cw) / (m - 1)) : 0;
-    const x0 = (W0 - (cw + step * (m - 1))) / 2;
+    let x0 = (W0 - (cw + step * (m - 1))) / 2;
+    if (L.name === "pland" && G.opts.hellsehen && G.round === 1 && n === 1) x0 = W0 - cw - 4;   // Platz für die Ansage-Tafel
     // rechts liegt immer über links; bei zwei Reihen liegt die gewählte Reihe vorne
     return { x: x0 + k * step, bottom: rows === 2 && r === 0 ? rowGap : 0, z: (rows === 2 && r === frontRow ? 100 : 0) + k + 1, r };
   };
@@ -886,6 +913,14 @@ const PLAY_ARROW = (() => {
   const chevron = (y0, cls) => rows.map((r, y) => [...r].map((ch, x) => (ch === "#" ? `<rect class="${cls}" x="${x}" y="${y + y0}" width="1.02" height="1.02"/>` : "")).join("")).join("");
   return `<svg class="pa" viewBox="0 0 9 17" aria-hidden="true">${chevron(0, "w1")}${chevron(6, "w2")}${chevron(12, "w3")}</svg>`;
 })();
+// Antippen außerhalb der Hand hebt die Auswahl wieder auf
+document.addEventListener("pointerdown", (e) => {
+  if (handSel === null || !G) return;
+  if (e.target.closest && (e.target.closest("#hand") || e.target.closest("#sortbar"))) return;
+  handSel = null;
+  $("#hand").dataset.key = "";
+  renderHand();
+}, true);
 function bindHandTouch() {
   const box = $("#hand");
   if (box.dataset.touch) return;
@@ -2190,19 +2225,3 @@ Cards.ready.then(() => { if (G) render(); else if (document.querySelector(".pane
   document.body.appendChild(b);
 })();
 
-// TEMPORÄR: kleiner Knopf links – alle Karten in einer Reihe (an/aus)
-(() => {
-  const b = document.createElement("button");
-  b.id = "onerow";
-  b.title = "Test: alle Karten in einer Reihe";
-  const upd = () => b.classList.toggle("on", oneRow);
-  b.onclick = (e) => {
-    e.stopPropagation();
-    oneRow = !oneRow;
-    store.set("wz-onerow", oneRow ? "1" : "0");
-    upd();
-    if (G) { $("#hand").dataset.key = ""; render(); }
-  };
-  upd();
-  document.body.appendChild(b);
-})();

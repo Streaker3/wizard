@@ -2045,3 +2045,13 @@ body.touch #hand .hc.peeked { z-index: 260 !important; }
 #onerow.on::before { top: 10px; box-shadow: none; background: #0b0a12; }
 /* Startbildschirm: scrollbar, wenn er nicht passt (z. B. Handy hochkant mit ausgeklappten Varianten) */
 body.startbg-on #overlay:has(.panel.start) { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+
+/* Knopf „alle Karten in einer Reihe“ (hochkant, links neben Rang) */
+#stage.phone #sortbar .btn.small.onerow { min-width: 44px; flex: none; padding: 0; position: relative; }
+#sortbar .btn.onerow i { position: absolute; left: 12px; right: 12px; top: 15px; height: 4px; background: currentColor; box-shadow: 0 8px 0 currentColor; }
+#sortbar .btn.onerow.primary i { top: 19px; box-shadow: none; }
+/* Quer mit 6 Spielern: Rundeninfo nur mit der Rundennummer (sonst verdeckt sie einen Gegner) */
+#stage.phone #plaque.mini .pq-rows, #stage.phone #plaque.mini .pq-round + * { display: none; }
+#stage.phone #plaque.mini { padding: 0 12px; }
+/* Hellsehen quer: Ansage-Tafel im Bereich der eigenen Hand */
+#stage.phone.pland #bidboard.inhand { z-index: 30; }
