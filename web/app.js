@@ -804,12 +804,53 @@ function tapCard(c) {
     renderHand();
   }
 }
+/** Karte per Wisch nach oben spielen (oder vormerken, wenn du nicht dran bist) */
+function swipePlay(c) {
+  if (!G || !G.hands[0].includes(c)) return;
+  const legal = myLegal();
+  handSel = null;
+  if (legal) {
+    if (!legal.includes(c)) { handSel = c; tapCard(c); return; }   // gleiche Rückmeldung wie beim Antippen (bedienen!)
+    if (busy || holdBusy()) { if (premove !== c) togglePremove(c, false); return; }
+    humanAct({ type: "play", card: c }, document.querySelector(`#hand .hc[data-c="${c}"] .wc`));
+  } else if (premovableNow()) {
+    if (premove !== c) togglePremove(c);
+  }
+}
+/** Pixel-Pfeil mit Welle und „SPIELEN“ über der scharf geschalteten Karte */
+const PLAY_ARROW = (() => {
+  // 9×9-Pfeil aus Pixeln, drei Stufen laufen als Welle nach oben
+  const rows = ["....#....", "...###...", "..#####..", ".###.###.", "###...###"];
+  const chevron = (y0, cls) => rows.map((r, y) => [...r].map((ch, x) => (ch === "#" ? `<rect class="${cls}" x="${x}" y="${y + y0}" width="1.02" height="1.02"/>` : "")).join("")).join("");
+  return `<svg class="pa" viewBox="0 0 9 17" aria-hidden="true">${chevron(0, "w1")}${chevron(6, "w2")}${chevron(12, "w3")}</svg>`;
+})();
 function bindHandTouch() {
   const box = $("#hand");
   if (box.dataset.touch) return;
   box.dataset.touch = "1";
   document.body.classList.add("touch");
-  let sx = 0, sy = 0, startC = null, sliding = false, cur = null;
+  let sx = 0, sy = 0, startC = null, sliding = false, cur = null, armed = false;
+  // Spielen-Hinweis (Pfeil + Schrift) – liegt in der Hand, damit er mitskaliert
+  const hint = document.createElement("div");
+  hint.className = "playhint";
+  hint.innerHTML = `${PLAY_ARROW}<b>SPIELEN</b>`;
+  const ARM = 34;   // so weit über die Oberkante der Hand wischen, um scharf zu schalten (großzügig: alles darüber zählt)
+  const arm = (on) => {
+    if (on === armed) return;
+    armed = on;
+    box.classList.toggle("armed", on);
+    if (cur) cur.classList.toggle("armed", on);
+    if (on && cur) {
+      box.appendChild(hint);
+      hint.style.left = `${Math.min(box.clientWidth - 62, Math.max(62, cur.offsetLeft + cur.offsetWidth / 2))}px`;
+      hint.style.top = `${cur.offsetTop}px`;
+      const lg = myLegal(), c = +cur.dataset.c, bad = !!lg && !lg.includes(c);
+      hint.classList.toggle("pre", !lg);
+      hint.classList.toggle("bad", bad);
+      hint.querySelector("b").textContent = bad ? "BEDIENEN!" : lg ? "SPIELEN" : "VORMERKEN";
+      if (navigator.vibrate) navigator.vibrate(10);
+    } else hint.remove();
+  };
   const cardAt = (x, y) => { const e = document.elementFromPoint(x, y); const hc = e && e.closest("#hand .hc"); return hc; };
   const vars = (hc, x, y) => {
     const wc = hc.querySelector(".wc");
@@ -826,14 +867,20 @@ function bindHandTouch() {
   const clear = () => {
     if (!cur) return;
     cur.classList.remove("th");
+    cur.style.transformOrigin = "";
     const wc = cur.querySelector(".wc");
     if (wc) { ["--rx", "--ry"].forEach((v) => wc.style.setProperty(v, "0deg")); ["--fx", "--fy"].forEach((v) => wc.style.setProperty(v, ".5")); }
     cur = null;
   };
+  // Randkarten wachsen zur Mitte hin, damit sie vergrößert nicht über den Bildschirmrand ragen
+  const origin = (hc) => {
+    const bw = box.clientWidth, l = hc.offsetLeft, w = hc.offsetWidth;
+    hc.style.transformOrigin = l < w * 0.6 ? "left bottom" : l + w > bw - w * 0.6 ? "right bottom" : "center bottom";
+  };
   const show = (x, y) => {
     // knapp über den Karten weiterwischen geht auch (Finger verdeckt sonst die Karte)
     const hc = cardAt(x, y) || cardAt(x, y + 40);
-    if (hc !== cur) { clear(); if (hc) { cur = hc; hc.classList.add("th"); } }
+    if (hc !== cur) { clear(); if (hc) { cur = hc; origin(hc); hc.classList.add("th"); } }
     if (cur) vars(cur, x, y);
   };
   const finish = () => {
@@ -852,16 +899,24 @@ function bindHandTouch() {
     if (!sliding && Math.hypot(p.clientX - sx, p.clientY - sy) > 10) { sliding = true; box.classList.add("sliding"); }
     if (!sliding) return;
     if (e.cancelable) e.preventDefault();
-    show(p.clientX, p.clientY);
+    const top = box.getBoundingClientRect().top;
+    if (!armed && cur && p.clientY < top - ARM) { arm(true); return; }          // nach oben gewischt: scharf
+    if (armed && p.clientY > top - ARM / 2) arm(false);                          // zurück zur Hand: weiter suchen
+    if (!armed) show(p.clientX, p.clientY);
   }, { passive: false });
   box.addEventListener("touchend", (e) => {
     if (e.cancelable) e.preventDefault();   // kein künstlicher Klick hinterher
-    if (sliding) { sliding = false; clear(); box.classList.remove("sliding"); handTouch.suppress = Date.now() + 400; }
+    if (sliding) {
+      const c = armed && cur ? +cur.dataset.c : null;
+      arm(false);
+      sliding = false; clear(); box.classList.remove("sliding"); handTouch.suppress = Date.now() + 400;
+      if (c !== null) { handTouch.down = false; swipePlay(c); }   // losgelassen über der Hand: spielen
+    }
     else if (startC !== null && !Number.isNaN(startC)) tapCard(startC);
     startC = null;
     finish();
   }, { passive: false });
-  box.addEventListener("touchcancel", () => { sliding = false; clear(); box.classList.remove("sliding"); startC = null; finish(); });
+  box.addEventListener("touchcancel", () => { arm(false); sliding = false; clear(); box.classList.remove("sliding"); startC = null; finish(); });
 }
 
 function togglePremove(c, msg = true) {

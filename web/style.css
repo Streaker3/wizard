@@ -1915,3 +1915,28 @@ body.touch #hand .hc:hover:not(.sel):not(.th) { transform: none; }
   .dk-zn .dk-cards { grid-template-columns: repeat(9, 1fr); }
   .dk-zn .dk .wc { --w: calc((var(--pw) - 20px - 8 * var(--gap)) / 9 - 2px); }
 }
+
+/* ---- Wisch nach oben = spielen: Pfeil mit Welle, Leuchten hinter der Karte */
+.playhint { position: absolute; z-index: 400; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  transform: translate(-50%, calc(-100% - 112px)); animation: phin .18s steps(3); }
+@keyframes phin { from { opacity: 0; transform: translate(-50%, calc(-100% - 96px)); } }
+.playhint .pa { width: 34px; height: 64px; shape-rendering: crispEdges; filter: drop-shadow(2px 2px 0 #0b0a12); }
+.playhint .pa rect { fill: #e8b33a; opacity: .22; animation: wave .9s steps(1) infinite; }
+.playhint .pa .w3 { animation-delay: 0s; } .playhint .pa .w2 { animation-delay: .15s; } .playhint .pa .w1 { animation-delay: .3s; }
+@keyframes wave { 0% { opacity: 1; fill: #ffe08a; } 30% { opacity: .65; fill: #e8b33a; } 60%, 100% { opacity: .22; } }
+.playhint b { font: 400 12px/1 "Press Start 2P", monospace; color: #ffe08a; text-shadow: 2px 2px 0 #6e4a12, -1px -1px 0 #0b0a12; letter-spacing: .06em;
+  background: rgba(11,10,18,.85); padding: 6px 8px; border: 2px solid #e8b33a; border-radius: 4px; }
+.playhint.pre .pa rect { fill: #b3a6ea; } .playhint.pre b { color: #e8e0ff; border-color: #7d6fc6; text-shadow: 2px 2px 0 #3e3473; }
+@keyframes wavepre { 0% { opacity: 1; } 60%, 100% { opacity: .22; } }
+.playhint.pre .pa rect { animation-name: wavepre; }
+#hand .hc.armed { transform: translateY(-74px) scale(1.36) !important; }
+#hand .hc.armed::before { content: ""; position: absolute; inset: -16px; z-index: -1; border-radius: 14px; pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(255,224,138,.85), rgba(232,179,58,.35) 45%, transparent 70%); animation: armglow .5s steps(2) infinite; }
+#hand .hc.armed .wc { box-shadow: 0 0 0 3px #ffe08a, 0 0 0 6px #0b0a12, 0 0 0 8px #e8b33a !important; }
+@keyframes armglow { 0% { opacity: 1; } 50% { opacity: .35; } }
+#hand.armed .hc:not(.armed) { filter: brightness(.6); }
+@media (prefers-reduced-motion: reduce) { .playhint .pa rect, #hand .hc.armed::before { animation: none; opacity: 1; } }
+.playhint.bad .pa { display: none; }
+.playhint.bad b { color: #ffb3a8; border-color: #d2523e; text-shadow: 2px 2px 0 #5c1a1f; }
+#hand .hc.armed.no::before { background: radial-gradient(ellipse at center, rgba(210,82,62,.6), transparent 70%); }
+#hand .hc.armed.no .wc { box-shadow: 0 0 0 3px #d2523e, 0 0 0 6px #0b0a12 !important; }
