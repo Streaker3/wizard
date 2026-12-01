@@ -1760,3 +1760,43 @@ body::before { content: ""; position: fixed; inset: -20px; z-index: -1; pointer-
 #overlay { padding-top: max(90px, calc(env(safe-area-inset-top) + 20px)); padding-left: max(20px, env(safe-area-inset-left));
   padding-right: max(20px, env(safe-area-inset-right)); padding-bottom: max(20px, env(safe-area-inset-bottom)); }
 .rp-ov { padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+
+/* ======================================================================================
+   HANDY QUER (#stage.phone.pland): gleiche Größen wie hochkant, Anordnung in die Breite
+   ====================================================================================== */
+#stage.phone.pland { width: 860px; --own-w: 82px; --mid-w: 64px; --trick-w: 56px; }
+#stage.phone.pland #trick .who { font-size: 12px; }
+/* Bühnenrand: Hintergrund wie hochkant */
+#stage.phone.pland #toasts { left: 50%; right: auto; width: 420px; transform: translateX(-50%); top: 84px; }
+/* Gegner: Gegenüber oben, die anderen links/rechts – Sprechblase unter dem Schild */
+#stage.phone.pland .seat { width: 136px; }
+/* Ansage-Tafel: kompakter (geringe Höhe), liegt über dem Stich-Bereich und endet vor der Hand */
+#stage.phone.pland #bidboard { width: 560px; max-width: 560px; padding: 6px 10px 8px; }
+#stage.phone.pland #bidboard .bt { margin-bottom: 4px; font-size: 14px; }
+#stage.phone.pland .bchip { width: 84px; padding: 4px 2px; }
+#stage.phone.pland .bchip .avatar { width: 28px !important; height: 28px !important; }
+#stage.phone.pland .bchip .v { font-size: 18px; }
+#stage.phone.pland #bidboard .bsum { margin: 4px 0; font-size: 14px; }
+#stage.phone.pland #bidboard .btn.bidn { min-width: 44px; height: 44px; font-size: 20px; }
+#stage.phone.pland #bidboard.pick { width: 560px; }
+/* Untere Leiste: links du + Sortieren, rechts die Hand in einer Reihe */
+#stage.phone.pland #dock { padding: 6px 8px 8px; gap: 6px 10px; grid-template-columns: 200px 1fr; grid-template-rows: auto 1fr;
+  grid-template-areas: "me hand" "sort hand"; align-items: start; }
+#stage.phone.pland #dock #me-plate { align-self: start; }
+#stage.phone.pland #dock #me-plate .coins { max-width: 140px; }
+#stage.phone.pland #sortbar { align-self: end; }
+#stage.phone.pland #sortbar .btn.small { min-width: 0; flex: 1; }
+#stage.phone.pland #dock #hand { align-self: end; }
+#stage.phone.pland #hand .hc.ok:hover { transform: translateY(-12px); }
+/* Handy quer: Ansage-Tafel flach, damit sie über der Hand endet */
+#stage.phone.pland #bidboard { padding: 6px 10px; }
+#stage.phone.pland #bidboard .bt { display: none; }
+#stage.phone.pland .bchips { gap: 6px; flex-wrap: nowrap; }
+#stage.phone.pland .bchip { width: auto; min-width: 84px; padding: 4px 10px; flex-direction: row; display: flex; align-items: center; justify-content: center; gap: 8px; }
+#stage.phone.pland .bchip .avatar { display: none; }
+#stage.phone.pland .bchip .bn { font-size: 15px; }
+#stage.phone.pland .bchip .v { font-size: 20px; margin: 0; }
+#stage.phone.pland #bidboard .bbar { display: none; }
+#stage.phone.pland #bidboard .bsum { margin: 4px 0 2px; }
+#stage.phone.pland #bidboard .bpick { margin-top: 2px; padding-top: 4px; }
+#stage.phone.pland #bidboard .bpick .bq, #stage.phone.pland #bidboard .bpick h4 { margin: 0 0 4px; font-size: 15px; }

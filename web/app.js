@@ -85,7 +85,7 @@ const LAYOUT = {
   phone: {
     name: "phone", w: 430, h: 930,
     trick: { x: 215, y: 430, rx: 118, ry: 100 },
-    trickN: { 5: { x: 215, y: 470, rx: 118, ry: 88 }, 6: { x: 215, y: 470, rx: 118, ry: 88 } },
+    trickN: { 5: { x: 215, y: 470, rx: 120, ry: 104 }, 6: { x: 215, y: 470, rx: 120, ry: 104 } },
     deck: { center: [215, 400, 1.15], aside: [64, 218, 0.85] },
     deckAside: { 3: [64, 218, 0.85], 4: [64, 218, 0.85], 5: [58, 318, 0.7], 6: [58, 318, 0.7] },
     bidboard: [215, 304],
@@ -95,6 +95,20 @@ const LAYOUT = {
       3: [[73, 60], [215, 60], [357, 60]],
       4: [[108, 60], [322, 60], [108, 160], [322, 160]],
       5: [[73, 60], [215, 60], [357, 60], [108, 160], [322, 160]],
+    },
+  },
+  // Handy quer: flache Bühne (860 breit), Höhe folgt dem Bildschirm – gleiche Schriftgrößen wie hochkant
+  pland: {
+    name: "pland", w: 860, h: 423,
+    trick: { x: 430, y: 170, rx: 172, ry: 22 },
+    deck: { center: [430, 165, 0.9], aside: [212, 172, 0.8] },
+    bidboard: [430, 72],
+    trumpPick: [430, 120],
+    seats: {
+      2: [[70, 80], [790, 80]],
+      3: [[70, 80], [430, 6], [790, 80]],
+      4: [[70, 80], [345, 6], [515, 6], [790, 80]],
+      5: [[70, 80], [340, 6], [485, 6], [630, 6], [790, 80]],
     },
   },
   port: {
@@ -128,18 +142,21 @@ function fit() {
   const w = innerWidth - sa.l - sa.r, h = innerHeight - sa.t - sa.b;
   const port = h > w * 1.15;
   const phone = port && w < 700;
-  const nl = phone ? LAYOUT.phone : port ? LAYOUT.port : LAYOUT.land;
+  const pland = !port && h < 560;           // Handy quer (oder sehr flaches Fenster)
+  const nl = phone ? LAYOUT.phone : pland ? LAYOUT.pland : port ? LAYOUT.port : LAYOUT.land;
   const st = $("#stage");
-  if (phone) {
-    const nh = Math.round(Math.min(1000, Math.max(760, (LAYOUT.phone.w * h) / w)));
-    if (nh !== LAYOUT.phone.h || st.style.height !== `${nh}px`) { LAYOUT.phone.h = nh; st.style.height = `${nh}px`; }
+  if (phone || pland) {
+    const lay = phone ? LAYOUT.phone : LAYOUT.pland;
+    const nh = phone ? Math.round(Math.min(1000, Math.max(760, (lay.w * h) / w))) : Math.round(Math.min(520, Math.max(380, (lay.w * h) / w)));
+    if (nh !== lay.h || st.style.height !== `${nh}px`) { lay.h = nh; st.style.height = `${nh}px`; }
   } else st.style.height = "";
   if (nl !== L) {
     L = nl;
     st.classList.toggle("port", port && !phone);
-    st.classList.toggle("phone", phone);
+    st.classList.toggle("phone", phone || pland);   // gemeinsame Handy-Größen (Schrift, Knöpfe, Gegner)
+    st.classList.toggle("pland", pland);            // nur quer: andere Anordnung
     // Handy: Rundeninfo nach oben links, Deck-Knopf zu den Knöpfen oben rechts
-    if (phone) { st.appendChild($("#plaque")); $("#top-buttons").prepend($("#deckbtn")); }
+    if (phone || pland) { st.appendChild($("#plaque")); $("#top-buttons").prepend($("#deckbtn")); }
     else { $("#dock").appendChild($("#plaque")); $("#dock").appendChild($("#deckbtn")); }
     if (G) render();
   }
@@ -607,7 +624,7 @@ function renderHand() {
   }
   const legal = myLegal();
   box.classList.toggle("mine-turn", !!legal);
-  const W0 = box.clientWidth || (L.name === "phone" ? 414 : L.name === "port" ? 740 : 940);
+  const W0 = box.clientWidth || (L.name === "phone" ? 414 : L.name === "pland" ? 640 : L.name === "port" ? 740 : 940);
   // Nichts geändert? Dann die Karten stehen lassen – sonst springen sie unter der Maus neu
   // (Hover-Anhebung startet von vorn) und ein Klick kann zwischen Drücken und Loslassen verloren gehen.
   const premovable = !legal && !hidden && (G.phase === "play" || G.phase === "trickDone" || (G.phase === "bid" && G.bids[0] !== null));
@@ -619,7 +636,7 @@ function renderHand() {
   const n = hand.length;
   // Handy: eine Reihe über die volle Breite, solange von jeder Karte genug zu sehen ist (Zahl unten links);
   // sonst zwei Reihen – die obere liegt vorne und verdeckt nur den oberen Teil der unteren.
-  const phone = L.name === "phone";
+  const phone = L.name === "phone" || L.name === "pland";
   const minStep = cw * 0.42;
   const rows = phone && n > 1 && (W0 - cw) / (n - 1) < minStep ? 2 : 1;
   const perRow = rows === 2 ? Math.ceil(n / 2) : n;
