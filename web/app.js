@@ -84,11 +84,11 @@ const LAYOUT = {
   // Handy hochkant: schmale Bühne (430 breit), Höhe folgt dem Bildschirm – fast 1:1, damit Schrift und Knöpfe groß bleiben
   phone: {
     name: "phone", w: 430, h: 930,
-    trick: { x: 215, y: 430, rx: 118, ry: 100 },
+    trick: { x: 215, y: 415, rx: 118, ry: 100 },
     trickN: { 5: { x: 215, y: 470, rx: 120, ry: 104 }, 6: { x: 215, y: 470, rx: 120, ry: 104 } },
     deck: { center: [215, 400, 1.15], aside: [64, 218, 0.85] },
     deckAside: { 3: [64, 218, 0.85], 4: [64, 218, 0.85], 5: [58, 318, 0.7], 6: [58, 318, 0.7] },
-    bidboard: [215, 304],
+    bidboard: [215, 290],
     trumpPick: [215, 480],
     seats: {
       2: [[108, 60], [322, 60]],
@@ -100,9 +100,9 @@ const LAYOUT = {
   // Handy quer: flache Bühne (860 breit), Höhe folgt dem Bildschirm – gleiche Schriftgrößen wie hochkant
   pland: {
     name: "pland", w: 860, h: 423,
-    trick: { x: 430, y: 170, rx: 172, ry: 22 },
+    trick: { x: 430, y: 160, rx: 172, ry: 22 },
     deck: { center: [430, 165, 0.9], aside: [212, 172, 0.8] },
-    bidboard: [430, 72],
+    bidboard: [430, 62],
     trumpPick: [430, 120],
     seats: {
       2: [[70, 80], [790, 80]],
@@ -236,10 +236,11 @@ function render() {
   if (!G) return;
   renderSeats();
   renderCenter();
-  renderTrick();
-  renderBidboard();
+  // erst die untere Leiste (Hand bestimmt ihre Höhe), dann Stich und Ansage-Tafel, die über ihr enden müssen
   renderMe();
   renderHand();
+  renderTrick();
+  renderBidboard();
   renderActions();
   renderLog();
 }
@@ -458,6 +459,11 @@ function stampHTML(d) {
  *  von 0–6 bis höchstens 0–8, der Rest kommt in Reihen zu je 9 darunter. */
 function bidRows(count) {
   const all = [...Array(count).keys()];
+  // Handy: gleichmäßige Reihen, die in die Tafel passen (hochkant 7, quer 10 pro Reihe)
+  if (L.name === "phone" || L.name === "pland") {
+    const per = L.name === "phone" ? 7 : 10, n = Math.ceil(count / per), size = Math.ceil(count / n);
+    return Array.from({ length: n }, (_, i) => all.slice(i * size, (i + 1) * size));
+  }
   if (count <= 8) return [all];
   const first = Math.min(9, count - 2);
   const rows = [all.slice(0, first)];
@@ -478,6 +484,7 @@ function renderBidboard() {
       <div class="btns">${[0, 1, 2, 3].map((s) => `<button class="btn suit big s${s}" data-suit="${s}"><i>${Cards.icon(s)}</i>${W.SUITS[s].color}</button>`).join("")}</div>
       <div class="bsum">Schau dir ruhig vorher deine Karten an.</div>`;
     bb.querySelectorAll("[data-suit]").forEach((b) => (b.onclick = () => humanAct({ type: "trump", suit: +b.dataset.suit })));
+    keepAboveDock(bb, y);
     return;
   }
   bb.classList.remove("pick");
@@ -522,15 +529,39 @@ function renderBidboard() {
     ${info}
     ${pick}${hold && !secret && Date.now() >= bidHold.stampAt ? stampHTML(sum - G.round) : ""}`;
   bb.querySelectorAll("[data-bid]").forEach((b) => (b.onclick = () => humanAct({ type: "bid", n: +b.dataset.bid })));
+  keepAboveDock(bb, y);
+}
+const onPhone = () => L.name === "phone" || L.name === "pland";
+/** Oberkante der unteren Leiste (in Bühnen-Koordinaten) */
+const dockTop = () => { const d = $("#dock"); return d && d.offsetHeight ? d.offsetTop : L.h; };
+/** Handy: Tafel so weit hochschieben, dass sie mit Abstand über dem eigenen Kasten endet */
+function keepAboveDock(el, y) {
+  el.classList.remove("tight");
+  if (!onPhone()) return;
+  const lim = dockTop() - 10;
+  if (y + el.offsetHeight <= lim) return;
+  // zu eng: Tafel kompakter (ohne Bilder und Balken) und notfalls über die Gegner-Schilder – sie zeigt ja alle Ansagen
+  el.classList.add("tight");
+  const minTop = L.name === "pland" ? 46 : 56;
+  el.style.top = `${Math.max(minTop, Math.min(y, lim - el.offsetHeight))}px`;
 }
 
+/** Mitte und Radien des Stich-Kreises; auf dem Handy so hoch, dass die eigene Karte über dem eigenen Kasten endet */
+function trickBox() {
+  const t0 = (L.trickN && L.trickN[G.n]) || L.trick;
+  if (!onPhone()) return t0;
+  const maxY = dockTop() - 12 - trickW() * 0.75 - t0.ry;
+  return t0.y > maxY ? { ...t0, y: maxY } : t0;
+}
 function trickSlot(p) {
   // Gleichmäßig um die Tischmitte, im Uhrzeigersinn ab „unten“ (du) – wie die Sitzordnung
-  const t = (L.trickN && L.trickN[G.n]) || L.trick;
+  const t = trickBox();
   const a = Math.PI / 2 + (p * 2 * Math.PI) / G.n;
   const k = 1 + ((trickW() / 84) - 1) * 0.6;   // größere Karten → Kreis wächst mit
   const side = L.name === "land" ? 34 * Math.abs(Math.cos(a)) : 0;   // seitliche Karten (Berta, Hilde) etwas tiefer
-  return { x: t.x + t.rx * k * Math.cos(a), y: t.y + t.ry * k * Math.sin(a) + side, rot: isMe(p) ? -3 : ((p * 37) % 13) - 6 };
+  // Handy quer (flacher Kreis): Karten oben und unten seitlich versetzen, damit keine die Zahl der anderen verdeckt
+  const shift = L.name === "pland" ? 42 * Math.sin(a) : 0;
+  return { x: t.x + t.rx * k * Math.cos(a) + shift, y: t.y + t.ry * k * Math.sin(a) + side, rot: isMe(p) ? -3 : ((p * 37) % 13) - 6 };
 }
 
 const trickW = () => parseFloat(getComputedStyle($("#stage")).getPropertyValue("--trick-w")) || 130;
@@ -541,8 +572,9 @@ function renderTrick() {
   const win = G.phase === "trickDone" ? G.pending.winner : null;
   if (G.phase === "play" && !cards.length && !holdBusy()) {
     const h = el("div", "lead-hint", isMe(G.toAct) ? "Du spielst aus" : `${G.names[G.toAct]} spielt aus`);
-    h.style.left = `${L.trick.x}px`;
-    h.style.top = `${L.trick.y}px`;
+    const tb = trickBox();
+    h.style.left = `${tb.x}px`;
+    h.style.top = `${tb.y}px`;
     box.appendChild(h);
   }
   const ch = trickW() * 1.5;
@@ -1889,3 +1921,16 @@ showStart();
 Cards.ready.then(() => { if (G) render(); else if (document.querySelector(".panel.start")) showStart(); });
 
 
+
+// TEMPORÄR: Knopf zum Springen in Runde 13 (zum Testen der vollen Hand) – später wieder ausbauen
+(() => {
+  const b = document.createElement("button");
+  b.id = "jump13";
+  b.textContent = "⏭ Runde 13";
+  b.title = "Testen: direkt in Runde 13 springen";
+  b.onclick = (e) => {
+    e.stopPropagation();
+    startScene((names, opts) => atRound(names, opts, Math.min(13, Math.floor(60 / names.length)), Math.floor(Math.random() * names.length)));
+  };
+  document.body.appendChild(b);
+})();
