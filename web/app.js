@@ -150,6 +150,7 @@ function plandSeats(W, sa) {
 }
 
 function fit() {
+  if (scrollX || scrollY) scrollTo(0, 0);
   const sa0 = safeArea();
   const vw = innerWidth, vh = innerHeight;
   // Hochkant/quer wird am sicheren Bereich entschieden
@@ -214,6 +215,9 @@ function fit() {
   $("#banner-wrap").style.transform = `translate(-50%, -50%) scale(${Math.min(1, stageScale * 1.15)})`;
 }
 window.addEventListener("resize", fit);
+const refitSoon = () => [0, 120, 350, 700].forEach((ms) => setTimeout(() => { fit(); fitPanel(); }, ms));
+window.addEventListener("orientationchange", refitSoon);
+if (window.visualViewport) visualViewport.addEventListener("resize", () => setTimeout(fit, 60));
 
 const isMe = (p) => p === 0;
 const nameOf = (p) => (isMe(p) ? "Du" : G.names[p]);
@@ -358,11 +362,18 @@ function renderSeats() {
     s.style.left = `${x}px`;
     s.style.top = `${y}px`;
     s.dataset.p = p;
-    if (L.name === "phone") s.style.setProperty("--sdx", `${x < 120 ? 86 : x < 260 ? 26 : 0}px`);
+    if (L.name === "phone" && G.n >= 5) {
+      // 5–6 Spieler: zwei Gegner-Reihen – die offenen Karten liegen gesammelt in einer Reihe darunter
+      const cx = 250 + (p - 1 - (G.n - 2) / 2) * 62, cy = 262 + (L.sa ? L.sa.t : 0);
+      s.style.setProperty("--sdx", `${cx - x}px`);
+      s.style.setProperty("--sdy", `${cy - y}px`);
+      s.classList.add("seen-row");
+    } else if (L.name === "phone") s.style.setProperty("--sdx", `${x < 120 ? 86 : x < 260 ? 26 : 0}px`);
+    if (L.name === "pland" && G.n >= 5 && y < 40) s.classList.add("seen-below");
     const hand = G.hands[p];
     let cards;
     if (hell && hand.length) {
-      cards = `<div class="seen">${cardHTML(hand[0], "vision")}</div>`;
+      cards = `<div class="seen" data-nm="${G.names[p]}">${cardHTML(hand[0], "vision")}</div>`;
     } else {
       const step = Math.min(18, 190 / Math.max(1, hand.length));
       const w = hand.length ? 52 + step * (hand.length - 1) : 0;
@@ -726,7 +737,7 @@ function renderHand() {
   // (Hover-Anhebung startet von vorn) und ein Klick kann zwischen Drücken und Loslassen verloren gehen.
   const premovable = !legal && !hidden && (G.phase === "play" || G.phase === "trickDone" || (G.phase === "bid" && G.bids[0] !== null));
   if (handSel !== null && !hand.includes(handSel)) handSel = null;
-  const key = JSON.stringify([hand, legal, premove, hidden, premovable, intro.flipped, G.trump, W0, tip && tip.card, handSel]);
+  const key = JSON.stringify([hand, legal, premove, hidden, premovable, intro.flipped, G.trump, W0, tip && tip.card, handSel, frontRow, oneRow]);
   if (box.dataset.key === key && box.children.length) return;
   box.dataset.key = key;
   box.innerHTML = "";
@@ -736,7 +747,8 @@ function renderHand() {
   // sonst zwei Reihen – die obere liegt vorne und verdeckt nur den oberen Teil der unteren.
   const phone = L.name === "phone" || L.name === "pland";
   const minStep = cw * 0.42;
-  const rows = phone && n > 1 && (W0 - cw) / (n - 1) < minStep ? 2 : 1;
+  const rows = phone && !oneRow && n > 1 && (W0 - cw) / (n - 1) < minStep ? 2 : 1;
+  if (rows === 1) frontRow = 0;
   const perRow = rows === 2 ? Math.ceil(n / 2) : n;
   const ch = cw * 1.5, rowGap = ch * 0.5;
   if (phone) box.style.height = `${Math.round(rows === 2 ? ch + rowGap + 14 : ch + 14)}px`;
@@ -746,7 +758,8 @@ function renderHand() {
     const k = r ? i - perRow : i, m = r ? n - perRow : perRow;
     const step = m > 1 ? Math.min(cw + (phone ? 4 : 10), (W0 - cw) / (m - 1)) : 0;
     const x0 = (W0 - (cw + step * (m - 1))) / 2;
-    return { x: x0 + k * step, bottom: rows === 2 && r === 0 ? rowGap : 0, z: rows === 2 && r === 0 ? 100 + k : k + 1 };
+    // rechts liegt immer über links; bei zwei Reihen liegt die gewählte Reihe vorne
+    return { x: x0 + k * step, bottom: rows === 2 && r === 0 ? rowGap : 0, z: (rows === 2 && r === frontRow ? 100 : 0) + k + 1, r };
   };
   hand.forEach((c, i) => {
     const ok = legal && legal.includes(c);
@@ -757,6 +770,8 @@ function renderHand() {
     d.style.left = `${pos.x}px`;
     if (phone) d.style.bottom = `${pos.bottom}px`;   // sonst gilt die Höhe aus dem CSS
     d.style.zIndex = pos.z;
+    d.style.setProperty("--z", pos.z);
+    d.dataset.row = rows === 2 ? pos.r : 0;
     d.style.setProperty("--i", i);
     d.dataset.c = c;
     if (!TOUCH) {
@@ -819,6 +834,8 @@ function renderHand() {
 // Solange ein Finger auf der Hand liegt, wird sie nicht neu gezeichnet – sonst gingen Tipps verloren.
 const handTouch = { down: false, dirty: false, suppress: 0 };
 let handSel = null;   // angehobene (ausgewählte) Karte
+let frontRow = 0;     // zwei Reihen: welche liegt vorne (0 = obere, 1 = untere) – antippen holt eine Reihe nach vorne
+let oneRow = store.get("wz-onerow", "0") === "1";   // TEMPORÄR: alle Karten in einer Reihe
 const premovableNow = () => {
   const hidden = G.opts.hellsehen && G.round === 1 && G.phase !== "play" && G.phase !== "trickDone";
   return !myLegal() && !hidden && (G.phase === "play" || G.phase === "trickDone" || (G.phase === "bid" && G.bids[0] !== null));
@@ -881,7 +898,9 @@ function bindHandTouch() {
   document.body.appendChild(peek);
   const STEP = 26;   // so viele Pixel seitlich = eine Karte weiter
   const ARM = 64;    // so weit nach oben ziehen (etwa bis zur Karte) = scharf
-  let sx = 0, sy = 0, t0 = 0, list = [], i0 = -1, idx = -1, moved = false, armed = false, pw = 130;
+  let sx = 0, sy = 0, t0 = 0, list = [], i0 = -1, idx = -1, moved = false, armed = false, pw = 130, shown = false, holdT = null;
+  const HOLD = 230;   // so lange gedrückt halten, bis die große Karte erscheint (kurzes Tippen = auswählen)
+  const showPeek = () => { if (shown || i0 < 0) return; shown = true; setCard(idx < 0 ? i0 : idx); peek.classList.add("show"); };
   const cardAt = (x, y) => { const e = document.elementFromPoint(x, y); return e && e.closest("#hand .hc"); };
   const place = (x) => {
     const vw = innerWidth;
@@ -909,13 +928,14 @@ function bindHandTouch() {
     }
   };
   const hide = () => {
+    clearTimeout(holdT);
     setArmed(false);
     peek.classList.remove("show", "armed", "pre", "bad", "no");
     list.forEach((hc) => hc.classList.remove("peeked"));
   };
   const finish = () => {
     handTouch.down = false;
-    if (handTouch.dirty) { handTouch.dirty = false; renderHand(); }
+    if (handTouch.dirty) { handTouch.dirty = false; box.dataset.key = ""; renderHand(); }
   };
   box.addEventListener("touchstart", (e) => {
     if (e.touches.length !== 1) return;
@@ -931,8 +951,9 @@ function bindHandTouch() {
     peek.style.setProperty("--pw", `${pw}px`);
     peek.style.top = `${sy - 40 - pw * 1.5}px`;
     place(sx);
-    setCard(i0);
-    peek.classList.add("show");
+    idx = i0; shown = false;
+    clearTimeout(holdT);
+    holdT = setTimeout(showPeek, HOLD);
   }, { passive: true });
   box.addEventListener("touchmove", (e) => {
     if (i0 < 0) return;
@@ -940,6 +961,7 @@ function bindHandTouch() {
     const dx = p.clientX - sx, dy = sy - p.clientY;
     if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
     if (e.cancelable) e.preventDefault();
+    if (!shown) { if (!moved) return; clearTimeout(holdT); showPeek(); }
     if (!armed && dy > ARM) { setArmed(true); return; }
     if (armed && dy < ARM * 0.6) setArmed(false);
     if (armed) return;
@@ -953,16 +975,22 @@ function bindHandTouch() {
   box.addEventListener("touchend", (e) => {
     if (e.cancelable) e.preventDefault();   // kein künstlicher Klick hinterher
     if (i0 < 0) { finish(); return; }
-    const c = +peek.dataset.c, wasArmed = armed, tap = !moved && Date.now() - t0 < 350;
-    const startC = list[i0] ? +list[i0].dataset.c : null;
+    clearTimeout(holdT);
+    const c = +peek.dataset.c, wasArmed = armed, tap = !shown;
+    const startHc = list[i0], startC = startHc ? +startHc.dataset.c : null;
     hide();
-    i0 = -1;
+    shown = false; i0 = -1;
     handTouch.down = false;
     if (wasArmed) swipePlay(c);
-    else if (tap && startC !== null) tapCard(startC);
+    else if (tap && startC !== null) {
+      // zwei Reihen: Tipp auf die hintere Reihe holt sie erst nach vorne
+      const row = startHc.dataset.row !== undefined ? +startHc.dataset.row : 0;
+      if (row !== frontRow && startHc.parentNode && box.querySelector('.hc[data-row="1"]')) { frontRow = row; Snd.play("card"); handTouch.dirty = true; }
+      else tapCard(startC);
+    }
     finish();
   }, { passive: false });
-  box.addEventListener("touchcancel", () => { hide(); i0 = -1; finish(); });
+  box.addEventListener("touchcancel", () => { clearTimeout(holdT); hide(); shown = false; i0 = -1; finish(); });
 }
 
 function togglePremove(c, msg = true) {
@@ -1843,6 +1871,10 @@ function showRules() {
 }
 
 // ------------------------------------------------------------------ Start
+if (store.get("wz-defaults2", "0") !== "1") {
+  ["wz-pm1", "wz-hell", "wz-zfrei"].forEach((k) => store.set(k, "1"));
+  store.set("wz-defaults2", "1");
+}
 let startOpts = {
   n: +store.get("wz-n", 4),
   level: ({ profi: "schwer" })[store.get("wz-level", "mittel")] || store.get("wz-level", "mittel"),
@@ -1906,6 +1938,8 @@ function showStart() {
   };
   ["#in-pm1", "#in-verd", "#in-geh"].forEach((id) => ($(id).onchange = (e) => syncVariants(e.target)));
   fitPanel();
+  const sv = $("#st-vars");
+  if (sv) sv.addEventListener("toggle", () => setTimeout(fitPanel, 30));
   const upd = () => {};
   document.querySelectorAll("#in-n button").forEach((b) => (b.onclick = () => {
     startOpts.n = +b.dataset.n;
@@ -1939,6 +1973,7 @@ function fitPanel() {
   const p = document.querySelector(".panel.start");
   if (!p) return;
   p.style.transform = "";
+  if (innerWidth < 600 && innerHeight > innerWidth) return;   // Handy hochkant: volle Größe, notfalls scrollen
   const top = p.getBoundingClientRect().top + (document.querySelector("#overlay").scrollTop || 0);
   const avail = innerHeight - Math.max(0, top) - 10;   // Platz unterhalb des oberen Rands des Menüs
   const h = p.offsetHeight;
@@ -2152,5 +2187,22 @@ Cards.ready.then(() => { if (G) render(); else if (document.querySelector(".pane
     e.stopPropagation();
     startScene((names, opts) => atRound(names, opts, Math.min(13, Math.floor(60 / names.length)), Math.floor(Math.random() * names.length)));
   };
+  document.body.appendChild(b);
+})();
+
+// TEMPORÄR: kleiner Knopf links – alle Karten in einer Reihe (an/aus)
+(() => {
+  const b = document.createElement("button");
+  b.id = "onerow";
+  b.title = "Test: alle Karten in einer Reihe";
+  const upd = () => b.classList.toggle("on", oneRow);
+  b.onclick = (e) => {
+    e.stopPropagation();
+    oneRow = !oneRow;
+    store.set("wz-onerow", oneRow ? "1" : "0");
+    upd();
+    if (G) { $("#hand").dataset.key = ""; render(); }
+  };
+  upd();
   document.body.appendChild(b);
 })();

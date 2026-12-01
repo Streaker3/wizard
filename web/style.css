@@ -2019,3 +2019,29 @@ body.touch #hand .hc:hover:not(.sel):not(.th) { transform: none; }
 #stage.phone.pland #bidboard.tight .btns { gap: 5px; margin-top: 5px; flex-wrap: nowrap; }
 #stage.phone.pland #bidboard.tight .btn.bidn { min-width: 40px; height: 40px; font-size: 18px; padding: 0; }
 #stage.phone.pland #bidboard.tight .bpick { border-top: none; margin-top: 0; padding-top: 0; }
+
+/* ---- Hand auf dem Handy: rechts liegt immer über links; iOS-„Maus darüber“ ändert die Reihenfolge nicht.
+        Ausgewählte und vorgemerkte Karte liegen vorne. */
+body.touch #hand .hc:hover { z-index: var(--z) !important; }
+body.touch #hand .hc.pre { z-index: 240 !important; transform: translateY(-14px); }
+body.touch #hand .hc.sel { z-index: 250 !important; }
+body.touch #hand .hc.peeked { z-index: 260 !important; }
+
+/* ---- Hellsehen hochkant mit 5–6 Spielern: offene Karten gesammelt in einer Reihe unter den Gegnern, mit Namen */
+#stage.phone:not(.pland) .seat .seen { top: var(--sdy, 92px); }
+#stage.phone:not(.pland) .seat.seen-row .seen .wc { --w: 50px; }
+#stage.phone .seat .seen[data-nm]::after { content: attr(data-nm); position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 3px;
+  font-size: 11px; color: var(--ink-soft); white-space: nowrap; background: rgba(11,10,18,.8); padding: 0 4px; border-radius: 3px; }
+#stage.phone .seat:not(.seen-row) .seen[data-nm]::after { display: none; }
+/* quer mit 5–6 Spielern: offene Karte der oberen Gegner unter dem Schild */
+#stage.phone.pland .seat.seen-below .seen { left: 50%; right: auto; top: 76px; transform: translateX(-50%); }
+#stage.phone.pland .seat.seen-below .seen .wc { --w: 46px; }
+
+/* ---- TEMPORÄR: kleiner Knopf links (alle Karten in einer Reihe) */
+#onerow { position: fixed; left: max(6px, env(safe-area-inset-left)); top: calc(50% + 78px); z-index: 5000; width: 28px; height: 28px; padding: 0;
+  background: #3e3473; border: 2px solid #0b0a12; border-radius: 6px; box-shadow: 2px 2px 0 #0b0a12; opacity: .85; }
+#onerow::before { content: ""; position: absolute; left: 5px; right: 5px; top: 7px; height: 4px; background: #b3a6ea; box-shadow: 0 7px 0 #b3a6ea; }
+#onerow.on { background: #e8b33a; }
+#onerow.on::before { top: 10px; box-shadow: none; background: #0b0a12; }
+/* Startbildschirm: scrollbar, wenn er nicht passt (z. B. Handy hochkant mit ausgeklappten Varianten) */
+body.startbg-on #overlay:has(.panel.start) { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
