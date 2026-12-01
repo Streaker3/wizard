@@ -1,0 +1,52 @@
+{
+  "task": "Create one square profile picture (avatar) for a character of a dark-fantasy pixel-art card game. Only the portrait – no frame, no text.",
+  "handmade_look": "It must look like real pixel art placed by hand: every pixel square and on one grid, no anti-aliasing, no blurry edges, no smooth gradients.",
+  "style": {
+    "medium": "Authentic hand-made pixel art portrait, like a character portrait from a 1990s fantasy adventure game; drawn at a native resolution of exactly 40×40 pixels and shown enlarged with hard, square pixels (nearest-neighbor, no smoothing) – every art pixel is a clean square of about 26×26 image pixels.",
+    "technique": "Bold readable face with a 1-pixel dark outline; 2–4 shading tones per material; ordered dithering instead of gradients; eyes and mouth built from very few pixels but with strong expression; a little exaggerated, humorous caricature.",
+    "imperfections": "Pixel-artist touch rather than a filter: a few deliberate stray pixels, slightly irregular dithering.",
+    "palette": "Limited palette of about 28 colors only: #0b0a12 #16132a #221c3e #2f2757 #3e3473 #574a9a #7d6fc6 #b3a6ea #1c3366 #2b55a3 #4a86d8 #8cc0f2 #3a4466 #5a6988 #8b9bb4 #1d4d34 #2f7a4c #5aae6b #5c1a1f #9a2d2b #d2523e #6e4a12 #b07a1c #e8b33a #ffe08a #4a3a2e #8a6a52 #d9b896 #f4ead2.",
+    "background": "Plain dark night-violet background (#16132a) with a soft dithered lighter area behind the head (#2f2757). No scenery.",
+    "consistency": "Same pixel size, outline style, lighting from the upper left and the same background on all six portraits of the set."
+  },
+  "portrait": {
+    "subject": "Hilde, a sturdy young shield-maiden in her twenties",
+    "features": "Two thick blonde braids sticking out sideways like they defy gravity from under a small winged helmet, lots of freckles, a smudge of soot across her nose.",
+    "facial_expression": "Huge gap-toothed grin with one eye winking conspiratorially and tongue slightly poking out of the corner of her mouth.",
+    "outfit": "A red cloak fastened with a round bronze brooch.",
+    "pose": "Head and shoulders, facing the viewer (slight three-quarter turn allowed), head centered and filling most of the square.",
+    "text_rule": "No text, letters, numbers, logos or name tags anywhere."
+  },
+  "composition": {
+    "aspect_ratio": "1:1",
+    "framing": "Head and shoulders, head centered, nothing cropped at the top of the head or hat."
+  },
+  "output": {
+    "resolution": "1040x1040 (40×40 art pixels, each exactly 26×26 image pixels)",
+    "format": "PNG"
+  },
+  "negative_prompt": [
+    "anti-aliasing",
+    "blurry pixels",
+    "mixed pixel sizes",
+    "smooth gradients",
+    "photorealism",
+    "3D render",
+    "glossy",
+    "HDR",
+    "hyper-detailed",
+    "text",
+    "letters",
+    "numbers",
+    "logo",
+    "watermark",
+    "signature",
+    "frame",
+    "border",
+    "rounded corners",
+    "cropped head",
+    "extra people",
+    "anime",
+    "chibi"
+  ]
+}

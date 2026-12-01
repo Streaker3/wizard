@@ -1,0 +1,59 @@
+{
+  "task": "Create the back side of the playing cards of a dark-fantasy trick-taking card game. Only the illustration - no text.",
+  "handmade_look": "It must look like real pixel art placed by hand by a pixel artist: every pixel square and on one grid, no anti-aliasing, no blurry edges, no smooth gradients, no photographic texture. Small irregularities are welcome.",
+  "style": {
+    "medium": "Authentic hand-made pixel art, like a sprite from a 1990s fantasy adventure game; drawn at a native resolution of exactly 54×81 pixels (very chunky, large pixels) and shown enlarged with hard, square pixels (nearest-neighbor, no smoothing) – every art pixel is a clean square of about 19×19 image pixels.",
+    "technique": "Chunky, readable shapes; clean 1-pixel dark outlines (one art pixel = one big square) around the main figure; shading with 2–4 tones per material; gradients only through hand-placed ordered dithering; small highlights as single bright pixels; faces simplified to a few pixels but full of character.",
+    "imperfections": "Pixel-artist touch rather than a filter: slightly irregular dithering, a few deliberate stray pixels, uneven outline thickness where the artist chose it, not every area finished to the same detail.",
+    "lighting": "Strong contrast between the deep night colors and one warm light source; glow drawn as rings of dithered pixels, never as soft blur.",
+    "palette": "Limited palette of about 28 colors only: #0b0a12 #16132a #221c3e #2f2757 #3e3473 #574a9a #7d6fc6 #b3a6ea #1c3366 #2b55a3 #4a86d8 #8cc0f2 #3a4466 #5a6988 #8b9bb4 #1d4d34 #2f7a4c #5aae6b #5c1a1f #9a2d2b #d2523e #6e4a12 #b07a1c #e8b33a #ffe08a #8a6a52 #d9b896 #f4ead2. Main accent of this card: violet (#3e3473, #574a9a) with gold details. Gold (#e8b33a, #ffe08a) only for magic and precious details.",
+    "consistency": "Same pixel size, outline style, dithering pattern and palette on every card of the set."
+  },
+  "card": {
+    "design": "Symmetrical ornamental card-back pattern: in the center a large crescent moon embracing a ring of standing stones, surrounded by carved stars and radiating lines; a repeating border pattern of small stars and diamonds near the edges. Mostly deep indigo and near-black with gold accents.",
+    "rule": "The design must look the same when turned upside down (point symmetry)."
+  },
+  "composition": {
+    "orientation": "portrait",
+    "aspect_ratio": "2:3",
+    "layout": "Pattern fills the entire image edge to edge. No rounded corners - the game adds its own frame."
+  },
+  "output": {
+    "resolution": "1026x1539 (54×81 art pixels, each exactly 19×19 image pixels)",
+    "format": "PNG"
+  },
+  "negative_prompt": [
+    "anti-aliasing",
+    "blurry pixels",
+    "mixed pixel sizes",
+    "smooth gradients",
+    "soft airbrush glow",
+    "photorealism",
+    "3D render",
+    "CGI",
+    "glossy",
+    "HDR",
+    "hyper-detailed",
+    "lens flare",
+    "bokeh",
+    "noise texture",
+    "JPEG artifacts",
+    "voxel art",
+    "isometric",
+    "text",
+    "letters",
+    "numbers",
+    "readable runes",
+    "logo",
+    "watermark",
+    "signature",
+    "card frame",
+    "border",
+    "rounded corners",
+    "photograph of a card",
+    "hands holding the card",
+    "cropped head",
+    "anime",
+    "chibi"
+  ]
+}

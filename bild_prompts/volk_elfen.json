@@ -1,0 +1,64 @@
+{
+  "task": "Create the artwork for one playing card of a dark-fantasy pixel-art card game: the card for the elven people, used for all number cards of the green suit. Only the illustration - no frame, no text.",
+  "handmade_look": "It must look like real pixel art placed by hand by a pixel artist: every pixel square and on one grid, no anti-aliasing, no blurry edges, no smooth gradients, no photographic texture. Small irregularities are welcome.",
+  "style": {
+    "medium": "Authentic hand-made pixel art, like a sprite from a 1990s fantasy adventure game; drawn at a native resolution of exactly 54×81 pixels (very chunky, large pixels) and shown enlarged with hard, square pixels (nearest-neighbor, no smoothing) – every art pixel is a clean square of about 19×19 image pixels.",
+    "technique": "Chunky, readable shapes; clean 1-pixel dark outlines (one art pixel = one big square) around the main figure; shading with 2–4 tones per material; gradients only through hand-placed ordered dithering; small highlights as single bright pixels; faces simplified to a few pixels but full of character.",
+    "imperfections": "Pixel-artist touch rather than a filter: slightly irregular dithering, a few deliberate stray pixels, uneven outline thickness where the artist chose it, not every area finished to the same detail.",
+    "lighting": "Strong contrast between the deep night colors and one warm light source; glow drawn as rings of dithered pixels, never as soft blur.",
+    "palette": "Limited palette of about 28 colors only: #0b0a12 #16132a #221c3e #2f2757 #3e3473 #574a9a #7d6fc6 #b3a6ea #1c3366 #2b55a3 #4a86d8 #8cc0f2 #3a4466 #5a6988 #8b9bb4 #1d4d34 #2f7a4c #5aae6b #5c1a1f #9a2d2b #d2523e #6e4a12 #b07a1c #e8b33a #ffe08a #8a6a52 #d9b896 #f4ead2. Main color of this card: deep forest green. The BACKGROUND and the shadows must also be dominated by this color family (#0f2a1f, #1d4d34, #2f7a4c, #5aae6b with #a6dc8f for highlights), so the card clearly belongs to its suit at a glance – only about 15 % of the image may use the neutral night-violet tones. Gold (#e8b33a, #ffe08a) only for magic and precious details.",
+    "consistency": "Same pixel size, outline style, dithering pattern and palette on every card of the set.",
+    "background_colors": "The whole forest, the night air between the trees and the shadows are tinted green – NOT blue or violet. Moonlight is pale green-white."
+  },
+  "card": {
+    "subject": "An elven archer with long braided hair and pointed ears, in a hooded green leather cloak, holding a longbow, an arrow drawn halfway.",
+    "pose": "Three-quarter view, half crouched on a large tree root, from the knees up, looking sideways into the forest.",
+    "setting": "Deep old forest at night, tall carved tree trunks, fern leaves in the foreground, a few fireflies as tiny gold dots.",
+    "mood": "Alert, graceful, secretive."
+  },
+  "composition": {
+    "orientation": "portrait",
+    "aspect_ratio": "2:3",
+    "layout": "Artwork fills the entire image edge to edge. No card frame, no border, no rounded corners - the game adds its own frame.",
+    "safe_areas": "Keep the top-left corner (about 15 % of width and height) dark and calm - a number goes there. Keep the bottom 12 % calm - a name ribbon goes there.",
+    "subject_scale": "Main figure large and clearly readable as a small sprite (the silhouette must work at only 54×81 pixels – keep details few and bold), not perfectly centered."
+  },
+  "output": {
+    "resolution": "1026x1539 (54×81 art pixels, each exactly 19×19 image pixels)",
+    "format": "PNG"
+  },
+  "negative_prompt": [
+    "anti-aliasing",
+    "blurry pixels",
+    "mixed pixel sizes",
+    "smooth gradients",
+    "soft airbrush glow",
+    "photorealism",
+    "3D render",
+    "CGI",
+    "glossy",
+    "HDR",
+    "hyper-detailed",
+    "lens flare",
+    "bokeh",
+    "noise texture",
+    "JPEG artifacts",
+    "voxel art",
+    "isometric",
+    "text",
+    "letters",
+    "numbers",
+    "readable runes",
+    "logo",
+    "watermark",
+    "signature",
+    "card frame",
+    "border",
+    "rounded corners",
+    "photograph of a card",
+    "hands holding the card",
+    "cropped head",
+    "anime",
+    "chibi"
+  ]
+}

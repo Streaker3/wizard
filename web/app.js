@@ -1,0 +1,1817 @@
+"use strict";
+/* Wizard – Oberfläche und Spielleitung im Browser. Regeln: js/engine.js, KI: js/ai.js, Karten: js/cards.js */
+
+const { cardHTML, suitChip } = Cards;
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, html) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html !== undefined) e.innerHTML = html;
+  return e;
+};
+const TOUCH = matchMedia("(hover: none)").matches;
+const FAST = location.search.includes("fast");
+const store = {
+  get(k, d = null) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* egal */ } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { /* egal */ } },
+};
+
+// Tempo: [Label, Pause vor Gegnerzug, Stich liegen lassen]
+const SPEEDS = [["🐢 Langsam", 1300, 2100], ["🐇 Normal", 800, 1350], ["⚡ Schnell", 330, 750]];
+let speed = +store.get("wz-speed", 1) % 3;
+
+const OPP_NAMES = ["Berta", "Konrad", "Hilde", "Gustav", "Merlin"];
+const AVATAR_KEY = ["du", "berta", "konrad", "hilde", "gustav", null];
+const SEAT_COLORS = ["#c8372d", "#2f6fbd", "#1b9e77", "#7b52c4", "#c07a0c", "#d0508a"];
+const LEVEL_NAME = { leicht: "Leicht", mittel: "Mittel", schwer: "Schwer", profi: "Schwer" };
+
+let G = null;            // Spielzustand (W.newGame)
+let cfg = null;          // { name, n, level, opts }
+let botTimer = null;
+let busy = false;        // Animation läuft -> keine Eingaben
+let bubbles = {};        // p -> { html, until }
+let tip = null;          // Tipp der KI für den aktuellen Zug
+let coach = null;        // Mitschrift für den Rückblick nach der Partie (js/coach.js)
+let coinPop = {};        // p -> Anzahl Münzen, die gerade neu gefüllt wurden
+let dealAnim = false;    // nächste Darstellung: Austeilen animieren
+let revealUntil = 0;     // bis wann der Rundenstart-Ablauf läuft (Stapel in der Mitte)
+// Rundenstart als feste Abfolge: Stapel kommt in die Mitte und teilt aus → Trumpf wird umgedreht
+// → Hintergrund färbt sich → Stapel gleitet zur Seite, erst dann wird angesagt
+const INTRO = { deal: 520, flip: 1600, tint: 2350, aside: 3300 };
+let intro = { flipped: true, flipAnim: false, tinted: true };
+function startReveal() {
+  if (FAST) { intro = { flipped: true, flipAnim: false, tinted: true }; return; }
+  intro = { flipped: false, flipAnim: false, tinted: false };
+  revealUntil = Date.now() + INTRO.aside;
+  BG.tint(null);
+  // Umdrehen: verdeckte Karte schnell zuklappen, Vorderseite schnell aufklappen
+  setTimeout(() => {
+    const back = document.querySelector("#trump-card > div");
+    if (back && !FAST) back.classList.add("flip-out");
+  }, INTRO.flip - 150);
+  setTimeout(() => {
+    if (!G) return;
+    intro.flipped = true; intro.flipAnim = true;
+    renderCenter(); renderActions();
+    intro.flipAnim = false;
+    Snd.play(G.trumpCard !== null && W.isZ(G.trumpCard) ? "wizard" : "card");
+    const tc = document.querySelector("#trump-card .wc");
+    if (tc) setTimeout(() => FX.puff(tc, G.trumpCard !== null && W.isZ(G.trumpCard) ? "magic" : "gold", 30), 600);
+  }, INTRO.flip);
+  setTimeout(() => { if (!G) return; intro.tinted = true; renderCenter(); }, INTRO.tint);
+  setTimeout(() => G && render(), INTRO.aside + 30);
+}
+const introBusy = () => Date.now() < revealUntil;
+
+// ------------------------------------------------------------------ Aufteilung des Tischs
+const LAYOUT = {
+  land: {
+    name: "land", w: 1600, h: 900,
+    trick: { x: 800, y: 330, rx: 200, ry: 112 },
+    deck: { center: [800, 330, 1.35], aside: [470, 240, 0.8] },
+    // beim Spielen liegt der Stapel oben links über dem linken Gegner (Berta), je nach Spielerzahl
+    deckAside: { 3: [235, 190, 0.75], 4: [420, 118, 1.0], 5: [235, 135, 0.75], 6: [185, 165, 0.72] },
+    bidboard: [800, 298],
+    trumpPick: [800, 478],
+    seats: {
+      2: [[480, 50], [1120, 50]],
+      3: [[235, 240], [1060, 40], [1365, 240]],   // Konrad etwas rechts, seine Stichkarte liegt oben zwischen Trumpf und ihm
+      4: [[235, 270], [565, 40], [1035, 40], [1365, 270]],
+      5: [[215, 300], [405, 40], [800, 32], [1195, 40], [1385, 300]],
+    },
+  },
+  port: {
+    name: "port", w: 800, h: 1560,
+    trick: { x: 400, y: 770, rx: 225, ry: 130 },
+    deck: { center: [400, 700, 1.4], aside: [95, 585, 0.65] },
+    bidboard: [400, 820],
+    trumpPick: [400, 850],
+    seats: {
+      2: [[220, 110], [580, 110]],
+      3: [[160, 330], [400, 110], [640, 330]],
+      4: [[160, 330], [270, 110], [530, 110], [640, 330]],
+      5: [[150, 330], [150, 110], [400, 110], [650, 110], [650, 330]],
+    },
+  },
+};
+let L = LAYOUT.land;
+let stageScale = 1;
+
+function fit() {
+  const w = innerWidth, h = innerHeight;
+  const port = h > w * 1.15;
+  const nl = port ? LAYOUT.port : LAYOUT.land;
+  if (nl !== L) { L = nl; $("#stage").classList.toggle("port", port); if (G) render(); }
+  stageScale = Math.min(w / L.w, h / L.h);
+  if (window.FX) FX.resize();
+  if (window.BG) BG.resize();
+  $("#stage").style.transform = `translate(-50%, -50%) scale(${stageScale})`;
+  $("#banner-wrap").style.transform = `translate(-50%, -50%) scale(${Math.min(1, stageScale * 1.15)})`;
+}
+window.addEventListener("resize", fit);
+
+const isMe = (p) => p === 0;
+const nameOf = (p) => (isMe(p) ? "Du" : G.names[p]);
+const seatPos = (p) => L.seats[G.n - 1][p - 1];
+
+function avatarHTML(p) {
+  const k = AVATAR_KEY[p];
+  if (PixelArt.ok) return `<div class="avatar av-${k || "merlin"}"></div>`;
+  if (!k) return `<div class="avatar">🧙</div>`;
+  return `<div class="avatar" style="background-image:url(assets/avatar_${k}.webp)"></div>`;
+}
+
+// ------------------------------------------------------------------ Ton
+const Snd = {
+  ctx: null,
+  on: store.get("wz-sound", "1") !== "0",
+  init() { if (!this.ctx) try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { this.ctx = null; } },
+  tone(f0, dur, { type = "sine", vol = 0.12, at = 0, f1 = null } = {}) {
+    const c = this.ctx, t = c.currentTime + at;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(c.destination);
+    o.start(t); o.stop(t + dur + 0.05);
+  },
+  noise(dur, { vol = 0.2, at = 0, hp = 1800 } = {}) {
+    const c = this.ctx, t = c.currentTime + at;
+    const buf = c.createBuffer(1, Math.ceil(c.sampleRate * dur), c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+    const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    src.buffer = buf; f.type = "highpass"; f.frequency.value = hp; g.gain.value = vol;
+    src.connect(f); f.connect(g); g.connect(c.destination);
+    src.start(t);
+  },
+  play(name) {
+    if (!this.on || FAST) return;
+    this.init();
+    if (!this.ctx) return;
+    if (this.ctx.state === "suspended") this.ctx.resume();
+    const T = this;
+    ({
+      card: () => T.noise(0.07, { vol: 0.22 }),
+      deal: () => { for (let i = 0; i < 5; i++) T.noise(0.05, { vol: 0.13, at: i * 0.07 }); },
+      tick: () => T.tone(880, 0.06, { type: "square", vol: 0.035 }),
+      trick: () => [784, 1047].forEach((f, i) => T.tone(f, 0.18, { type: "triangle", vol: 0.07, at: i * 0.08 })),
+      mytrick: () => [1047, 1319, 1568].forEach((f, i) => T.tone(f, 0.22, { vol: 0.08, at: i * 0.07 })),
+      wizard: () => [523, 784, 1047, 1568, 2093].forEach((f, i) => T.tone(f, 0.4, { vol: 0.05, at: i * 0.05 })),
+      jester: () => [600, 450, 700].forEach((f, i) => T.tone(f, 0.12, { type: "square", vol: 0.03, at: i * 0.09 })),
+      good: () => [523, 659, 784, 1047].forEach((f, i) => T.tone(f, 0.25, { type: "triangle", vol: 0.1, at: i * 0.1 })),
+      bad: () => [392, 330, 262].forEach((f, i) => T.tone(f, 0.3, { type: "triangle", vol: 0.08, at: i * 0.16 })),
+      fanfare: () => [392, 523, 659, 784, 1047].forEach((f, i) => T.tone(f, 0.28, { type: "triangle", vol: 0.09, at: i * 0.11 })),
+      err: () => T.tone(220, 0.2, { type: "sawtooth", vol: 0.05, f1: 160 }),
+      stamp: () => { T.tone(150, 0.2, { type: "triangle", vol: 0.3, f1: 90 }); T.noise(0.07, { vol: 0.25, hp: 300 }); },
+    }[name] || (() => {}))();
+  },
+};
+
+// ------------------------------------------------------------------ Darstellung
+function render() {
+  if (!G) return;
+  renderSeats();
+  renderCenter();
+  renderTrick();
+  renderBidboard();
+  renderMe();
+  renderHand();
+  renderActions();
+  renderLog();
+}
+
+/** Ist die Ansage von p für dich gerade verborgen? (Verdeckter Tipp / Geheime Vorhersage) */
+const hiddenBid = (p) => p !== 0 && W.bidsHidden(G);
+
+/** Gezeigte Stiche: Der gerade fertige Stich zählt erst, wenn seine Karten zum Gewinner geflogen sind (collect). */
+const wonShown = (p) => (G.won[p] || 0) - (G.phase === "trickDone" && G.pending && G.pending.winner === p ? 1 : 0);
+
+function coinsHTML(p) {
+  const bid = G.bids[p];
+  if (bid === null || bid === undefined) {
+    if (G.phase === "bid" && G.toAct === p) return `<div class="coins"><span class="lbl">überlegt<span class="dots"></span></span></div>`;
+    if (G.phase === "trump" || G.phase === "bid") return `<div class="coins"><span class="lbl">noch keine Ansage</span></div>`;
+    return `<div class="coins"></div>`;
+  }
+  const won = wonShown(p);
+  if (hiddenBid(p)) return `<div class="coins"><span class="lbl">Ansage <b>?</b>${won ? ` · ${won} Stich${won === 1 ? "" : "e"}` : ""}</span></div>`;
+  const fresh = coinPop[p] || 0;
+  let h = `<div class="coins"><span class="lbl">Ansage <b>${bid}</b></span>`;
+  if (bid === 0) h += `<span class="coin zero ${won > 0 ? "bad" : ""}">${won > 0 ? `${won} zu viel` : "keinen"}</span>`;
+  for (let i = 0; i < Math.max(bid, won); i++) {
+    const cls = i < bid ? (i < won ? "got" : "") : "over";
+    if (bid === 0) break;
+    h += `<span class="coin ${cls} ${i >= won - fresh && i < won ? "pop" : ""}"></span>`;
+  }
+  return h + "</div>";
+}
+
+function badgesHTML(p) {
+  let h = "";
+  if (G.dealer === p) h += `<span class="badge dealer" title="Geber: hat ausgeteilt">GEBER</span>`;
+  if (G.phase === "gameOver") {
+    const top = Math.max(...G.scores);
+    if (G.scores[p] === top) h += `<span class="badge crown">👑</span>`;
+  }
+  return h;
+}
+
+function bubbleHTML(p) {
+  const b = bubbles[p];
+  return b && b.until > Date.now() ? `<div class="bubble">${b.html}</div>` : "";
+}
+
+function tricksHTML(p) {
+  const n = wonShown(p);
+  return `<div class="tricks ${n ? "" : "none"}" data-tricks="${p}">${n ? cardHTML(null) + `<span class="cnt">${n}</span>` : ""}</div>`;
+}
+
+/** Wer beginnt gerade: beim Ansagen der linke Nachbar des Gebers, beim Spielen wer den Stich eröffnet */
+function starterOf() {
+  if (!G) return null;
+  if (G.phase === "trump" || G.phase === "bid") return (G.dealer + 1) % G.n;
+  if (G.phase === "play") return G.trick.length ? G.trick[0].p : G.toAct;
+  return null;
+}
+const starterTag = (p) => `<span class="startag">${G.phase === "play" ? "spielt aus" : "beginnt"}</span>`;
+
+function renderSeats() {
+  const box = $("#seats");
+  box.innerHTML = "";
+  const hell = G.opts.hellsehen && G.round === 1;
+  for (let p = 1; p < G.n; p++) {
+    const [x, y] = seatPos(p);
+    const st = starterOf() === p;
+    const s = el("div", `seat ${G.toAct === p ? "active" : ""} ${st ? "starter" : ""} ${x > L.w / 2 + 10 ? "rside" : ""}`);
+    // nach dem Portal: Plätze nacheinander einblenden; wird neu gezeichnet, läuft die Animation an derselben Stelle weiter
+    if (document.body.classList.contains("enter")) s.style.animationDelay = `${250 + p * 130 - (performance.now() - (window.__enterT0 || 0))}ms`;
+    s.style.left = `${x}px`;
+    s.style.top = `${y}px`;
+    s.dataset.p = p;
+    const hand = G.hands[p];
+    let cards;
+    if (hell && hand.length) {
+      cards = `<div class="seen">${cardHTML(hand[0], "vision")}</div>`;
+    } else {
+      const step = Math.min(18, 190 / Math.max(1, hand.length));
+      const w = hand.length ? 52 + step * (hand.length - 1) : 0;
+      cards = `<div class="backs" data-backs="${p}" style="width:${w}px">${hand.map((_, i) => cardHTML(null).replace('class="wc back', `style="left:${i * step}px" class="wc back`)).join("")}</div>`;
+    }
+    s.innerHTML = `
+      <div class="seat-head">
+        <div class="avatar-wrap">${avatarHTML(p)}${badgesHTML(p)}</div>
+        <div class="nameplate"><b>${G.names[p]}</b><div class="sub"><span class="pts">${G.scores[p]}</span> Punkte</div>${st ? starterTag(p) : ""}</div>
+        ${bubbleHTML(p)}
+      </div>
+      ${coinsHTML(p)}
+      <div class="seat-cards">${cards}${tricksHTML(p)}</div>`;
+    box.appendChild(s);
+  }
+}
+
+function renderCenter() {
+  // Stapel + Trumpfkarte: während Trumpfwahl und Ansage groß in der Mitte, beim Spielen an der Seite
+  const deck = $("#deck");
+  const left = G.trumpCard === null ? 0 : G.deckLeft - 1;
+  const show = Math.max(G.deckLeft > 0 ? 1 : 0, Math.min(5, Math.ceil(left / 6)));
+  deck.innerHTML = Array.from({ length: show }, (_, i) => cardHTML(null).replace('class="wc back', `style="left:${i * 1.5}px;top:${-i * 1.5}px" class="wc back`)).join("");
+  const tc = $("#trump-card");
+  tc.innerHTML = G.trumpCard === null ? "" : intro.flipped
+    ? `<div class="${intro.flipAnim ? "flip-in" : ""}">${cardHTML(G.trumpCard)}</div>` : `<div>${cardHTML(null)}</div>`;
+  tc.classList.toggle("hidden-trump", !intro.flipped);
+  tc.classList.toggle("glow", G.phase === "trump");
+  let lbl;
+  if (!intro.flipped) lbl = `Trumpf wird aufgedeckt<span class="dots"></span>`;
+  else if (G.trumpCard === null) lbl = `Letzte Runde: ${suitChip(null)}`;
+  else if (W.isN(G.trumpCard)) lbl = `Narr: ${suitChip(null)}`;
+  else if (W.isZ(G.trumpCard)) lbl = G.trump === null ? `Zauberer! ${nameOf(G.dealer)} ${isMe(G.dealer) ? "wählst" : "wählt"}` : `Gewählt: ${suitChip(G.trump)}`;
+  else lbl = `Trumpf: ${suitChip(G.trump)}`;
+  $("#trump-lbl").innerHTML = lbl;
+  const da = $("#deck-area");
+  da.title = `${G.deckLeft} Karten nicht verteilt`;
+  // Kurz nach dem Austeilen (und während ein Zauberer-Trumpf gewählt wird) liegt der Stapel groß in der Mitte
+  const centered = G.phase === "trump" || ((G.phase === "bid" || G.phase === "play") && introBusy());
+  const [x, y, sc] = centered ? L.deck.center : (L.deckAside && L.deckAside[G.n]) || L.deck.aside;
+  da.style.left = `${x}px`;
+  da.style.top = `${y}px`;
+  da.style.setProperty("--sc", sc);
+  da.classList.toggle("centered", centered);
+  da.classList.toggle("empty", G.trumpCard === null && G.deckLeft === 0);
+  BG.tint(intro.tinted ? G.trump : null);
+
+  // Rundeninfo (rechts in der unteren Leiste)
+  const sum = G.bids.reduce((a, b) => a + (b || 0), 0);
+  const allBid = G.bids.every((b) => b !== null);
+  let tag = "";
+  if (allBid) tag = sum > G.round ? `<span class="tag hi">${sum - G.round} zu viel</span>` : sum < G.round ? `<span class="tag lo">${G.round - sum} übrig</span>` : `<span class="tag eq">genau</span>`;
+  const pl = $("#plaque");
+  const endBtn = G.phase === "roundDone" ? `<button class="btn small primary lastbtn" id="show-res2">Abrechnung</button>`
+    : G.phase === "gameOver" ? `<button class="btn small primary lastbtn" id="show-end2">Ergebnis</button>`
+    : G.lastTrick ? `<button class="btn small lastbtn" id="last-trick">↺ Letzter Stich</button>` : "";
+  pl.innerHTML = `
+    <div class="pq-round"><div class="lbl">Runde</div><div class="big">${G.round}<small>/${G.rounds}</small></div>${endBtn}</div>
+    <div class="pq-rows">
+      <div class="row"><span>Trumpf</span>${G.phase === "trump" ? `<span class="schip none">wird gewählt</span>` : suitChip(G.trump)}</div>
+      <div class="row"><span>Angesagt</span><span>${tag && !W.bidsHidden(G) ? tag : ""}<b>${W.bidsHidden(G) ? "?" : sum}</b> / ${G.round}</span></div>
+      <div class="row"><span>Stich</span><span><b>${Math.min(G.trickNo, G.round)}</b> / ${G.round}</span></div>
+    </div>`;
+  const lb = $("#last-trick");
+  if (lb) lb.onclick = showLastTrick;
+  const r2 = $("#show-res2");
+  if (r2) r2.onclick = showRoundResult;
+  const e2 = $("#show-end2");
+  if (e2) e2.onclick = showResults;
+  renderDeckBtn();
+}
+
+// Kartendeck (unten rechts): Klick zeigt alle 60 Karten, schon gespielte sind ausgegraut
+function renderDeckBtn() {
+  const b = $("#deckbtn");
+  const out = G.played.length;
+  b.innerHTML = `<div class="dstack">${cardHTML(null)}${cardHTML(null)}${cardHTML(null)}</div>
+    <div class="dlbl">Deck</div><div class="dcnt"><b>${out}</b> gespielt</div>`;
+  b.onclick = showDeck;
+}
+function showDeck() {
+  if (!G) return;
+  const played = new Set(G.played);
+  const inTrick = new Set(G.trick.map((t) => t.c));
+  const mine = new Set(G.opts.hellsehen && G.round === 1 ? [] : G.hands[0] || []); // Hellsehen: eigene Karten bleiben geheim
+  const cell = (c) => {
+    const cls = inTrick.has(c) ? "trick" : played.has(c) ? "gone" : c === G.trumpCard ? "trumpc" : mine.has(c) ? "mine" : "";
+    return `<div class="dk ${cls}">${cardHTML(c)}</div>`;
+  };
+  const rows = [0, 1, 2, 3].map((s) => {
+    const cs = Array.from({ length: 13 }, (_, i) => s * 13 + i);
+    const left = cs.filter((c) => !played.has(c)).length;
+    return `<div class="dk-row"><div class="dk-h">${suitChip(s)}<span>${left} übrig</span></div><div class="dk-cards">${cs.map(cell).join("")}</div></div>`;
+  });
+  const zn = [52, 53, 54, 55, 56, 57, 58, 59];
+  const zl = zn.filter((c) => c < 56 && !played.has(c)).length, nl = zn.filter((c) => c >= 56 && !played.has(c)).length;
+  rows.push(`<div class="dk-row dk-zn"><div class="dk-h"></div><div class="dk-cards">
+    <div class="dk-zl">${Cards.specialChip("z")}<span>${zl} übrig</span></div>${zn.slice(0, 4).map(cell).join("")}
+    <i class="dk-gap"></i>${zn.slice(4).map(cell).join("")}<div class="dk-zl r">${Cards.specialChip("n")}<span>${nl} übrig</span></div></div></div>`);
+  overlay(`<h2>Kartendeck</h2>
+    <p class="sub">Runde ${G.round}: <b>${G.played.length}</b> von 60 Karten gespielt · ausgegraut = schon gespielt</p>
+    <div class="dk-legend"><span><i class="lg mine"></i>deine Hand</span><span><i class="lg trick"></i>im Stich</span>${G.trumpCard !== null ? `<span><i class="lg trumpc"></i>Trumpfkarte</span>` : ""}<span><i class="lg gone"></i>gespielt</span></div>
+    <div class="dk-grid">${rows.join("")}</div>
+    <button class="bigbtn alt" id="dk-close">Schließen</button>`, "deckview");
+  $("#dk-close").onclick = closeOverlay;
+}
+
+// Nach der letzten Ansage bleibt die Übersicht kurz stehen, dann zeigt ein Stempel,
+// wie weit die Ansagen über oder unter der Stichzahl liegen – erst danach geht es los
+const BID_HOLD = { stamp: 700, end: 2300 };
+let bidHold = { until: 0, stampAt: 0 };
+const holdBusy = () => Date.now() < bidHold.until;
+function startBidHold() {
+  if (FAST) return;
+  const now = Date.now();
+  bidHold = { until: now + BID_HOLD.end, stampAt: now + BID_HOLD.stamp };
+  setTimeout(() => {
+    if (!G) return;
+    renderBidboard();
+    if (W.bidsHidden(G)) return;
+    const d = G.bids.reduce((a, b) => a + b, 0) - G.round;
+    Snd.play(d === 0 ? "good" : "stamp");
+    const st = document.querySelector("#bidboard .bstamp");
+    if (st) FX.puff(st, d > 0 ? "blood" : d < 0 ? "storm" : "gold", 26);
+  }, BID_HOLD.stamp);
+  setTimeout(() => G && render(), BID_HOLD.end + 20);
+}
+function stampHTML(d) {
+  const cls = d > 0 ? "hi" : d < 0 ? "lo" : "eq";
+  const big = d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "±0";
+  const txt = d > 0 ? `${d} Stich${d === 1 ? "" : "e"} mehr angesagt als es gibt – es wird gekämpft!`
+    : d < 0 ? `${-d} Stich${d === -1 ? "" : "e"} weniger angesagt – jemand bekommt mehr als gewollt`
+    : "Genau aufgeteilt – jeder Stich ist verplant";
+  // nur beim ersten Erscheinen einknallen, spätere Neuzeichnungen ohne Animation
+  const fresh = Date.now() < bidHold.stampAt + 120;
+  return `<div class="bstamp ${cls} ${fresh ? "" : "still"}"><b>${big}</b><span>${txt}</span></div>`;
+}
+
+/** Ansage-Knöpfe auf Reihen verteilen: bis 8 Knöpfe (0–7) eine Reihe; danach wächst die erste Reihe
+ *  von 0–6 bis höchstens 0–8, der Rest kommt in Reihen zu je 9 darunter. */
+function bidRows(count) {
+  const all = [...Array(count).keys()];
+  if (count <= 8) return [all];
+  const first = Math.min(9, count - 2);
+  const rows = [all.slice(0, first)];
+  for (let i = first; i < count; i += 9) rows.push(all.slice(i, i + 9));
+  return rows;
+}
+
+/** Übersicht der Ansagen in der Tischmitte (nur während Trumpfwahl und Ansage) */
+function renderBidboard() {
+  const bb = $("#bidboard");
+  // Zauberer aufgedeckt und du bist Geber: Farbwahl groß unter dem Stapel
+  if (G.phase === "trump" && intro.flipped && G.toAct === 0) {
+    const [x, y] = L.trumpPick;
+    bb.style.left = `${x}px`;
+    bb.style.top = `${y}px`;
+    bb.className = "show pick";
+    bb.innerHTML = `<div class="bq">🧙 Zauberer aufgedeckt – du bestimmst den Trumpf</div>
+      <div class="btns">${[0, 1, 2, 3].map((s) => `<button class="btn suit big s${s}" data-suit="${s}"><i>${Cards.icon(s)}</i>${W.SUITS[s].color}</button>`).join("")}</div>
+      <div class="bsum">Schau dir ruhig vorher deine Karten an.</div>`;
+    bb.querySelectorAll("[data-suit]").forEach((b) => (b.onclick = () => humanAct({ type: "trump", suit: +b.dataset.suit })));
+    return;
+  }
+  bb.classList.remove("pick");
+  const hold = holdBusy() && G.phase === "play";
+  const on = (G.phase === "bid" && !introBusy()) || hold;
+  bb.classList.toggle("hold", hold);
+  bb.classList.toggle("show", on);
+  if (!on) { bb.innerHTML = ""; return; }
+  const [x, y] = L.bidboard;
+  bb.style.left = `${x}px`;
+  bb.style.top = `${y}px`;
+  const order = Array.from({ length: G.n }, (_, i) => (G.dealer + 1 + i) % G.n);
+  const sum = G.bids.reduce((a, b) => a + (b || 0), 0);
+  const chips = order.map((p) => {
+    const b = G.bids[p];
+    const now = G.phase === "bid" && G.toAct === p;
+    const val = b !== null ? (hiddenBid(p) ? `<b class="v sec">✓</b>` : `<b class="v">${b}</b>`) : now ? `<b class="v think">…</b>` : `<b class="v wait">?</b>`;
+    return `<div class="bchip ${now ? "now" : ""} ${b !== null ? "done" : ""} ${isMe(p) ? "me" : ""}">
+      ${avatarHTML(p)}<span class="bn">${isMe(p) ? "Du" : G.names[p]}${G.dealer === p ? ` <i class="gtag">G</i>` : ""}</span>${val}</div>`;
+  }).join("");
+  // Balken: ein Feld pro Stich, gefüllt mit den Ansagen, rot darüber hinaus
+  const cells = Math.max(G.round, sum);
+  let bar = "";
+  for (let i = 0; i < cells; i++) bar += `<i class="${i < sum ? (i < G.round ? "f" : "x") : ""}"></i>`;
+  const rest = G.round - sum;
+  const msg = rest > 0 ? `noch <b>${rest}</b> Stich${rest === 1 ? "" : "e"} frei` : rest === 0 ? "genau aufgeteilt" : `<b>${-rest}</b> zu viel angesagt`;
+  const f = W.forbiddenBid(G);
+  const myTurn = G.phase === "bid" && G.toAct === 0;
+  const pick = myTurn ? `<div class="bpick"><div class="bq">Wie viele Stiche machst du?</div>${bidRows(G.round + 1).map((row) =>
+    `<div class="btns">${row.map((b) => `<button class="btn bidn" data-bid="${b}" ${W.legalBids(G).includes(b) ? "" : "disabled title='Plus/minus Eins'"}>${b}</button>`).join("")}</div>`).join("")}</div>` : "";
+  bb.classList.toggle("mine", myTurn);
+  const secret = W.bidsHidden(G);
+  const title = G.opts.verdeckt ? (hold ? "Ansagen aufgedeckt!" : "Verdeckter Tipp · alle sagen geheim an")
+    : G.opts.geheim ? "Geheime Vorhersage · aufgedeckt wird erst am Rundenende" : "Ansagen";
+  const info = secret
+    ? `<div class="bsum">Die Ansagen der anderen siehst du ${G.opts.geheim ? "erst am Rundenende" : "erst, wenn alle angesagt haben"}.</div>`
+    : `<div class="bbar">${bar}</div>
+    <div class="bsum">Angesagt <b>${sum}</b> von ${G.round} – ${msg}${f !== null && myTurn ? ` · <span class="warn">${f} ist gesperrt (Plus/minus Eins)</span>` : ""}</div>`;
+  bb.innerHTML = `
+    <div class="bt">${title} · ${G.round} Stich${G.round === 1 ? "" : "e"} zu vergeben</div>
+    <div class="bchips">${chips}</div>
+    ${info}
+    ${pick}${hold && !secret && Date.now() >= bidHold.stampAt ? stampHTML(sum - G.round) : ""}`;
+  bb.querySelectorAll("[data-bid]").forEach((b) => (b.onclick = () => humanAct({ type: "bid", n: +b.dataset.bid })));
+}
+
+function trickSlot(p) {
+  // Gleichmäßig um die Tischmitte, im Uhrzeigersinn ab „unten“ (du) – wie die Sitzordnung
+  const t = L.trick;
+  const a = Math.PI / 2 + (p * 2 * Math.PI) / G.n;
+  const k = 1 + ((trickW() / 84) - 1) * 0.6;   // größere Karten → Kreis wächst mit
+  const side = L.name === "land" ? 34 * Math.abs(Math.cos(a)) : 0;   // seitliche Karten (Berta, Hilde) etwas tiefer
+  return { x: t.x + t.rx * k * Math.cos(a), y: t.y + t.ry * k * Math.sin(a) + side, rot: isMe(p) ? -3 : ((p * 37) % 13) - 6 };
+}
+
+const trickW = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--trick-w")) || 130;
+function renderTrick() {
+  const box = $("#trick");
+  box.innerHTML = "";
+  const cards = G.phase === "trickDone" ? G.pending.cards : G.trick;
+  const win = G.phase === "trickDone" ? G.pending.winner : null;
+  if (G.phase === "play" && !cards.length && !holdBusy()) {
+    const h = el("div", "lead-hint", isMe(G.toAct) ? "Du spielst aus" : `${G.names[G.toAct]} spielt aus`);
+    h.style.left = `${L.trick.x}px`;
+    h.style.top = `${L.trick.y}px`;
+    box.appendChild(h);
+  }
+  const ch = trickW() * 1.5;
+  // Welche Karte würde den Stich gerade holen?
+  const lead = G.phase === "play" && cards.length ? cards[W.winnerIdx(cards.map((t) => t.c), G.trump)].p : null;
+  cards.forEach((t, i) => {
+    const s = trickSlot(t.p);
+    const d = el("div", `tc ${win === t.p ? "win" : ""} ${lead === t.p && cards.length > 1 ? "lead" : ""}`, cardHTML(t.c));
+    d.style.left = `${s.x}px`;
+    d.style.top = `${s.y}px`;
+    d.style.setProperty("--rot", `${s.rot}deg`);
+    d.style.zIndex = 10 + i;
+    d.dataset.p = t.p;
+    box.appendChild(d);
+    // Namen in eigener Ebene über allen Karten, damit sich nichts verdeckt
+    const w = el("span", `who ${win === t.p ? "win" : ""} ${lead === t.p && cards.length > 1 ? "lead" : ""}`, lead === t.p && cards.length > 1 ? `👑 ${nameOf(t.p)}` : nameOf(t.p));
+    w.style.left = `${s.x}px`;
+    w.style.top = `${s.y - ch / 2 - 2}px`;
+    box.appendChild(w);
+  });
+}
+
+function renderMe() {
+  const mp = $("#me-plate");
+  mp.className = `${G.toAct === 0 ? "active" : ""} ${starterOf() === 0 ? "starter" : ""}`;
+  const bid = G.bids[0];
+  mp.innerHTML = `
+    <div class="avatar-wrap">${avatarHTML(0)}${badgesHTML(0)}</div>
+    <div class="me-info">
+      <div class="me-top">${starterOf() === 0 ? starterTag(0) : ""}<b class="me-name">${G.names[0]}</b><span class="pts">${G.scores[0]}</span><span class="ptl">Punkte</span></div>
+      ${bid === null ? `<div class="coins"><span class="lbl">${G.phase === "bid" && G.toAct === 0 ? "du bist dran" : "noch keine Ansage"}</span></div>` : coinsHTML(0)}
+    </div>
+    ${tricksHTML(0)}
+    ${bubbleHTML(0)}`;
+}
+
+function myLegal() {
+  return G.phase === "play" && G.toAct === 0 ? W.legal(G, 0) : null;
+}
+
+let premove = null;   // vorgemerkte Karte (wird automatisch gespielt, sobald du dran bist)
+let sortMode = store.get("wz-sort", "farbe");
+/** Hand sortieren: „farbe“ = nach Farben gruppiert (Zauberer links, Narren rechts),
+ *  „rang“ = nach Wert absteigend über alle Farben (Zauberer zuerst, Narren zuletzt) */
+function sortedHand(h) {
+  const a = h.slice();
+  if (sortMode === "rang") {
+    const key = (c) => (W.isZ(c) ? 100 : W.isN(c) ? -1 : W.valueOf(c) * 4 + (3 - W.suitOf(c)));
+    return a.sort((x, y) => key(y) - key(x));
+  }
+  return a; // Engine sortiert bereits nach Farbe
+}
+function renderSortBar() {
+  let bar = $("#sortbar");
+  if (!bar) {
+    bar = el("div", "", "");
+    bar.id = "sortbar";
+    $("#dock").appendChild(bar);
+  }
+  bar.innerHTML = `<span>Sortieren</span><button class="btn small ${sortMode === "rang" ? "primary" : ""}" data-sort="rang">Rang</button><button class="btn small ${sortMode === "farbe" ? "primary" : ""}" data-sort="farbe">Farbe</button>`;
+  bar.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => {
+    sortMode = b.dataset.sort;
+    store.set("wz-sort", sortMode);
+    Snd.play("card");
+    renderHand();
+    renderSortBar();
+  }));
+}
+
+function renderHand() {
+  renderSortBar();
+  const box = $("#hand");
+  const hand = sortedHand(G.hands[0]);
+  const hidden = G.opts.hellsehen && G.round === 1 && G.phase !== "play" && G.phase !== "trickDone";
+  if (!hand.length) {
+    box.innerHTML = ""; box.dataset.key = "";
+    if (G.phase !== "roundDone" && G.phase !== "gameOver") box.appendChild(el("div", "hand-empty", "Keine Karten mehr auf der Hand"));
+    return;
+  }
+  const legal = myLegal();
+  box.classList.toggle("mine-turn", !!legal);
+  const W0 = box.clientWidth || (L.name === "port" ? 740 : 940);
+  // Nichts geändert? Dann die Karten stehen lassen – sonst springen sie unter der Maus neu
+  // (Hover-Anhebung startet von vorn) und ein Klick kann zwischen Drücken und Loslassen verloren gehen.
+  const premovable = !legal && !hidden && (G.phase === "play" || G.phase === "trickDone" || (G.phase === "bid" && G.bids[0] !== null));
+  const key = JSON.stringify([hand, legal, premove, hidden, premovable, intro.flipped, G.trump, W0, tip && tip.card]);
+  if (box.dataset.key === key && box.children.length) return;
+  box.dataset.key = key;
+  box.innerHTML = "";
+  const cw = parseFloat(getComputedStyle($("#stage")).getPropertyValue("--own-w")) || 104;
+  const n = hand.length;
+  const step = n > 1 ? Math.min(cw + 10, (W0 - cw) / (n - 1)) : 0;
+  const total = cw + step * (n - 1);
+  const x0 = (W0 - total) / 2;
+  hand.forEach((c, i) => {
+    const ok = legal && legal.includes(c);
+    const cls = legal ? (ok ? "ok" : "no") : "";
+    const isTrump = !hidden && intro.flipped && G.trump !== null && c < 52 && W.suitOf(c) === G.trump;
+    const d = el("div", `hc ${cls} ${isTrump ? "trump" : ""} ${hidden ? "mystery" : ""} ${premove === c ? "pre" : ""}`, hidden ? cardHTML(null) + `<span class="qm">?</span>` : cardHTML(c));
+    d.style.left = `${x0 + i * step}px`;
+    d.style.zIndex = i + 1;
+    d.style.setProperty("--i", i);
+    d.dataset.c = c;
+    if (!TOUCH) {
+      // Karte kippt zur Maus, Glanz folgt dem Zeiger
+      d.onmousemove = (e) => {
+        const wc = d.querySelector(".wc");
+        const r = wc.getBoundingClientRect();
+        const fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+        wc.style.setProperty("--ry", `${(fx - 0.5) * 22}deg`);
+        wc.style.setProperty("--rx", `${(0.5 - fy) * 18}deg`);
+        wc.style.setProperty("--mx", `${fx * 100}%`);
+        wc.style.setProperty("--my", `${fy * 100}%`);
+        wc.style.setProperty("--fx", fx.toFixed(3));   // Zahlen 0…1 für Folie und Tiefe
+        wc.style.setProperty("--fy", fy.toFixed(3));
+      };
+      d.onmouseleave = () => {
+        const wc = d.querySelector(".wc");
+        ["--rx", "--ry"].forEach((v) => wc.style.setProperty(v, "0deg"));
+        ["--fx", "--fy"].forEach((v) => wc.style.setProperty(v, ".5"));
+      };
+    }
+    if (premovable) {
+      // nicht dran: Karte vormerken (nochmal klicken = abwählen).
+      // Schon beim Drücken (pointerdown) statt beim Loslassen: Die Hand wird bei jedem Zug der
+      // Gegner neu gezeichnet – fiel das zwischen Drücken und Loslassen, ging ein „click“ verloren.
+      d.onpointerdown = (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        togglePremove(c);
+      };
+    }
+    if (legal) {
+      d.onclick = () => {
+        // Animation läuft noch: Karte vormerken, sie wird gespielt, sobald es weitergeht
+        if (busy || holdBusy()) {
+          if (!ok) return;
+          if (premove !== c) togglePremove(c, false);
+          return;
+        }
+        if (!ok) {
+          const ls = W.leadSuit(G.trick.map((t) => t.c));
+          toast(`Du musst ${W.SUITS[ls].color} bedienen (oder Zauberer/Narr spielen).`);
+          Snd.play("err");
+          d.classList.add("shake");
+          setTimeout(() => d.classList.remove("shake"), 500);
+          return;
+        }
+        humanAct({ type: "play", card: c }, d.querySelector(".wc"));
+      };
+    }
+    box.appendChild(d);
+  });
+}
+
+function togglePremove(c, msg = true) {
+  premove = premove === c ? null : c;
+  Snd.play("tick");
+  renderHand();
+  if (premove !== null && msg) toast(`Vorgemerkt: ${W.cardName(c)} – wird gespielt, sobald du dran bist.`);
+  if (premove !== null && G.phase === "play" && G.toAct === 0 && !busy) playPremove();
+}
+
+function renderActions() {
+  const a = $("#actions");
+  a.className = "";
+  $("#dock").classList.toggle("mine", G.toAct === 0 && ["trump", "bid", "play"].includes(G.phase));
+  let h = "";
+  const me = G.toAct === 0;
+  if (G.phase === "trump" && !intro.flipped) {
+    h = `<div class="waiting">Trumpf wird aufgedeckt<span class="dots"></span></div>`;
+  } else if (G.phase === "trump") {
+    if (me) {
+      h = `<h4>Trumpf wählen</h4><div class="hint">Wähle in der Tischmitte die Trumpffarbe.</div>`;
+      a.classList.add("mine");
+    } else h = `<div class="waiting">${G.names[G.toAct]} wählt die Trumpffarbe<span class="dots"></span></div>`;
+  } else if (G.phase === "bid") {
+    if (me) {
+      const allowed = W.legalBids(G);
+      const f = W.forbiddenBid(G);
+      h = `<h4>Deine Ansage</h4><div class="hint">Wähle in der Tischmitte, wie viele Stiche du machst.<br>Tasten 0–9 gehen auch.</div>
+        ${G.opts.hellsehen && G.round === 1 ? `<div class="hint">Hellsehen: Du siehst nur die Karten der anderen!</div>` : ""}`;
+      a.classList.add("mine");
+    } else h = `<div class="waiting">${G.names[G.toAct]} überlegt die Ansage<span class="dots"></span></div>`;
+  } else if (G.phase === "play") {
+    if (me) {
+      const cards = G.trick.map((t) => t.c);
+      const ls = W.leadSuit(cards);
+      let rule;
+      if (!cards.length) rule = "Du spielst aus – freie Wahl.";
+      else if (ls === W.ZAUBERER) rule = "Ein Zauberer liegt vorn – du darfst jede Karte spielen.";
+      else if (G.opts.zfrei && cards.some(W.isZ)) rule = "Ein Zauberer liegt im Stich – Hausregel: du darfst jede Karte spielen.";
+      else if (ls === null) rule = "Bisher nur Narren – die nächste Farbkarte bestimmt die Farbe.";
+      else rule = `Bedienen: ${suitChip(ls)} – Zauberer und Narr gehen immer`;
+      const need = G.bids[0] - G.won[0];
+      const goal = need > 0 ? `Du brauchst noch <b>${need}</b> Stich${need === 1 ? "" : "e"}.` : need === 0 ? "Ziel erreicht – keinen Stich mehr!" : `<span class="warn">${-need} Stich${need === -1 ? "" : "e"} zu viel.</span>`;
+      h = `<h4>Du bist dran – spiel eine Karte</h4><div class="hint">${rule}</div><div class="hint">${goal}</div>`;
+      a.classList.add("mine");
+    } else h = `<div class="waiting">${G.names[G.toAct]} spielt<span class="dots"></span></div>`;
+  } else if (G.phase === "trickDone") {
+    const w = G.pending.winner;
+    h = `<div class="waiting"><b>${isMe(w) ? "Du gewinnst" : `${G.names[w]} gewinnt`}</b> den Stich.</div>`;
+  } else if (G.phase === "roundDone") {
+    h = `<h4>Runde ${G.round} ist vorbei</h4><div class="btns"><button class="btn primary" id="show-res">Abrechnung ansehen</button></div>`;
+  } else if (G.phase === "gameOver") {
+    h = `<h4>Spiel vorbei</h4><div class="btns"><button class="btn primary" id="show-end">Ergebnis</button><button class="btn" id="again">Neues Spiel</button></div>`;
+  }
+  a.innerHTML = h;
+  a.querySelectorAll("[data-suit]").forEach((b) => (b.onclick = () => humanAct({ type: "trump", suit: +b.dataset.suit })));
+  a.querySelectorAll("[data-bid]").forEach((b) => (b.onclick = () => humanAct({ type: "bid", n: +b.dataset.bid })));
+  const tb = $("#tip-btn");
+  if (tb) tb.onclick = askTip;
+  const sr = $("#show-res");
+  if (sr) sr.onclick = showRoundResult;
+  const se = $("#show-end");
+  if (se) se.onclick = showResults;
+  const ag = $("#again");
+  if (ag) ag.onclick = showStart;
+}
+
+function tipLine() {
+  if (!tip) return `<button class="tipbtn" id="tip-btn">💡 Was würde die KI tun?</button>`;
+  if (tip.bid !== undefined) return `<div class="hint">💡 Die KI würde <b>${tip.bid}</b> ansagen (erwartet ${fmtEv(tip.ev)}).</div>`;
+  return `<div class="hint">💡 Die KI würde <b>${W.cardName(tip.card)}</b> spielen (erwartet ${fmtEv(tip.ev)}).</div>`;
+}
+const fmtEv = (v) => `${v >= 0 ? "+" : ""}${Math.round(v)} Punkte`;
+
+function askTip() {
+  const r = AI.advise(G, 0);
+  if (!r) return;
+  if (G.phase === "bid") tip = { bid: r.bid, ev: r.ev.find((e) => e.b === r.bid).ev };
+  else tip = { card: r.card, ev: (r.ev.find((e) => e.c === r.card) || { ev: 0 }).ev };
+  renderActions();
+  renderHand();
+}
+
+function renderLog() {
+  const list = $("#log-list");
+  if (!$("#log").classList.contains("open")) return;
+  list.innerHTML = G.log.map((e) => `<li class="${e.kind}">${e.text}</li>`).join("");
+  list.scrollTop = list.scrollHeight;
+}
+
+// ------------------------------------------------------------------ Animationen
+function centerOf(r) { return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+
+/** Lässt elm von der Bildschirmfläche fromRect an seinen Platz fliegen. */
+function flyIn(elm, fromRect, { dur = 420, delay = 0, flip = false } = {}) {
+  if (!elm || !fromRect || FAST) return null;
+  const to = elm.getBoundingClientRect();
+  const a = centerOf(fromRect), b = centerOf(to);
+  const sc = fromRect.width / Math.max(1, to.width);
+  const dx = (a.x - b.x) / stageScale, dy = (a.y - b.y) / stageScale;
+  const frames = [
+    { transform: `translate(${dx}px, ${dy}px) scale(${sc})${flip ? " rotateY(90deg)" : ""}` },
+    { transform: "none" },
+  ];
+  return elm.animate(frames, { duration: dur, delay, easing: "cubic-bezier(.3,.7,.2,1)", fill: "backwards" });
+}
+
+/** Lässt elm zu toRect fliegen und dort verschwinden. */
+function flyOut(elm, toRect, { dur = 520, delay = 0 } = {}) {
+  const from = elm.getBoundingClientRect();
+  const a = centerOf(from), b = centerOf(toRect);
+  const dx = (b.x - a.x) / stageScale, dy = (b.y - a.y) / stageScale;
+  const sc = toRect.width / Math.max(1, from.width);
+  return elm.animate([{ transform: "none", opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(${sc})`, opacity: 0.85 }],
+    { duration: dur, delay, easing: "cubic-bezier(.5,.1,.3,1)", fill: "forwards" });
+}
+
+function seatRect(p) {
+  if (isMe(p)) return $("#hand").getBoundingClientRect();
+  const b = document.querySelector(`[data-backs="${p}"]`) || document.querySelector(`.seat[data-p="${p}"] .seen`) || document.querySelector(`.seat[data-p="${p}"]`);
+  return b ? b.getBoundingClientRect() : null;
+}
+
+/** Erst gleitet der Stapel in die Mitte, dann Portal-Funken und Austeilen */
+function dealSoon() {
+  if (FAST) return;
+  $("#stage").classList.add("predeal");
+  setTimeout(() => {
+    $("#stage").classList.remove("predeal");
+    animateDeal();
+    FX.portalAt(L.deck.center[0] - 25, L.deck.center[1] - 10);
+  }, INTRO.deal);
+}
+
+function animateDeal() {
+  if (FAST) return;
+  // Ausgeteilt wird vom Stapel in der Tischmitte (Zielposition, nicht die gerade gleitende)
+  const sr = $("#stage").getBoundingClientRect(), k = sr.width / L.w;
+  const [cx, cy] = L.deck.center;
+  const src = { left: sr.left + (cx - 60) * k, top: sr.top + (cy - 70) * k, width: 92 * k, height: 138 * k };
+  let i = 0;
+  document.querySelectorAll("#hand .hc").forEach((c) => flyIn(c, src, { dur: 420, delay: 60 + i++ * 45 }));
+  document.querySelectorAll(".seat .backs .wc, .seat .seen .wc").forEach((c, j) => flyIn(c, src, { dur: 380, delay: 40 + j * 18 }));
+  Snd.play("deal");
+}
+
+// ------------------------------------------------------------------ Spielablauf
+function save() {
+  if (!G) return;
+  store.set("wz-save", JSON.stringify({ G, cfg }));
+  if (coach) store.set("wz-coach", JSON.stringify(coach));
+}
+
+function apply(action, fromRect = null) {
+  let ev;
+  try { if (coach) Coach.before(coach, G, action); } catch (e) { console.warn("Rückblick:", e); }
+  try {
+    ev = W.act(G, action);
+  } catch (e) {
+    toast(e.message);
+    Snd.play("err");
+    return null;
+  }
+  tip = null;
+  try { if (coach) Coach.after(coach, G, ev); } catch (e) { console.warn("Rückblick:", e); }
+  coinPop = ev.kind === "collect" ? { [ev.winner]: 1 } : {};
+  handleEvent(ev);
+  save();
+  render();
+  if (ev.kind === "play") {
+    const tcs = document.querySelectorAll("#trick .tc");
+    const last = tcs[tcs.length - 1];
+    const wc = last && last.querySelector(".wc");
+    flyIn(wc, fromRect, { dur: 380 });
+    // Pixel-Effekte, sobald die Karte gelandet ist
+    if (wc && !FAST) {
+      const c = ev.card;
+      const fx = W.isZ(c) ? () => FX.wizardStrike(wc, ZAP[c - 52]) : W.isN(c) ? () => FX.jester(wc)
+        : W.valueOf(c) === 13 ? () => SUIT_FX[W.suitOf(c)](wc) : null;
+      if (fx) setTimeout(fx, fromRect ? 330 : 0);
+    }
+  }
+  if (ev.kind === "round") {
+    dealSoon(); dealAnim = false;
+  }
+  return ev;
+}
+
+function handleEvent(ev) {
+  if (!ev) return;
+  if (ev.kind === "bid") {
+    if (G.phase === "play") startBidHold();   // das war die letzte Ansage
+    bubbles[ev.p] = { html: hiddenBid(ev.p) ? `<small>Ansage</small>✓` : `<small>Ansage</small>${ev.n}`, until: Date.now() + 2600 };
+    setTimeout(() => G && render(), 2650);
+    Snd.play("tick");
+  } else if (ev.kind === "trump") {
+    toast(`${isMe(ev.p) ? "Du wählst" : `${G.names[ev.p]} wählt`} Trumpf: ${W.SUITS[ev.suit].color}`);
+    Snd.play("wizard");
+  } else if (ev.kind === "play") {
+    Snd.play(W.isZ(ev.card) ? "wizard" : W.isN(ev.card) ? "jester" : "card");
+  } else if (ev.kind === "round") {
+    premove = null;
+    dealAnim = true;
+    startReveal();
+    bubbles = {};
+    if (G.trumpCard !== null && W.isZ(G.trumpCard)) setTimeout(() => toast(`Zauberer aufgedeckt – ${isMe(G.dealer) ? "du bestimmst" : `${G.names[G.dealer]} bestimmt`} den Trumpf.`), 500);
+    else if (G.trumpCard !== null && W.isN(G.trumpCard)) setTimeout(() => toast("Narr aufgedeckt – diese Runde gibt es keinen Trumpf."), 500);
+  }
+}
+
+function humanAct(action, srcEl = null) {
+  if (busy || !G || G.toAct !== 0) return;
+  const rect = srcEl ? srcEl.getBoundingClientRect() : null;
+  if (apply(action, rect)) schedule();
+}
+
+/** Vorgemerkte Karte ausspielen (falls erlaubt), sonst Hinweis */
+function playPremove() {
+  const c = premove;
+  if (holdBusy() || busy) { botTimer = setTimeout(schedule, 200); return; }
+  botTimer = setTimeout(() => {
+    if (!G || G.phase !== "play" || G.toAct !== 0 || premove !== c) return;
+    premove = null;
+    if (!G.hands[0].includes(c)) { renderHand(); return; }
+    if (!W.legal(G, 0).includes(c)) {
+      const ls = W.leadSuit(G.trick.map((t) => t.c));
+      toast(`Vorgemerkte Karte geht nicht – du musst ${ls !== null && ls < 4 ? W.SUITS[ls].color : "anders"} bedienen.`);
+      Snd.play("err");
+      renderHand();
+      return;
+    }
+    const elc = document.querySelector(`#hand .hc[data-c="${c}"] .wc`);
+    humanAct({ type: "play", card: c }, elc);
+  }, FAST ? 10 : 420);
+}
+
+function schedule() {
+  clearTimeout(botTimer);
+  if (!G) return;
+  const [, botDelay, trickPause] = SPEEDS[speed];
+  if (G.phase === "trickDone") {
+    busy = true;
+    const w = G.pending.winner;
+    Snd.play(isMe(w) ? "mytrick" : "trick");
+    const wcard = G.pending.cards.find((t) => t.p === w).c;
+    let pause = trickPause;
+    if (W.isZ(wcard) && !FAST) {
+      // Zauberer holt den Stich: goldene Explosion
+      setTimeout(() => {
+        const el = document.querySelector(`#trick .tc.win .wc`);
+        if (el) { FX.wizardWin(el); Snd.play("wizard"); }
+      }, 380);
+      pause += 350;
+    } else if (!FAST) {
+      setTimeout(() => { const el = document.querySelector(`#trick .tc.win .wc`); if (el) FX.puff(el, isMe(w) ? "gold" : "magic", isMe(w) ? 34 : 18); }, 300);
+    }
+    botTimer = setTimeout(() => collectTrick(w), FAST ? 10 : pause);
+    return;
+  }
+  busy = false;
+  if (G.phase === "roundDone") {
+    roundEndEffects();
+    botTimer = setTimeout(showRoundResult, FAST ? 10 : 1200);
+    return;
+  }
+  if (G.phase === "gameOver") { showResults(); return; }
+  if (G.toAct === 0 && G.phase === "play" && premove !== null) { playPremove(); return; }
+  if (G.toAct === 0 || G.toAct === null) return;
+  if (introBusy()) { botTimer = setTimeout(schedule, revealUntil - Date.now() + 40); return; }
+  if (holdBusy()) { botTimer = setTimeout(schedule, bidHold.until - Date.now() + 40); return; }
+  botTimer = setTimeout(() => {
+    const p = G.toAct;
+    const a = AI.decide(G, p, cfg.level);
+    const from = a.type === "play" ? seatRect(p) : null;
+    // Gegnerkarten fliegen in Kartengröße vom Platz los
+    const r = from ? { left: from.left + from.width / 2 - 18 * stageScale, top: from.top, width: 36 * stageScale, height: 54 * stageScale } : null;
+    apply(a, r);
+    schedule();
+  }, FAST ? 5 : G.phase === "bid" ? botDelay * 0.9 : botDelay);
+}
+
+function collectTrick(w) {
+  const target = document.querySelector(`[data-tricks="${w}"]`);
+  const r = target ? target.getBoundingClientRect() : null;
+  const tcs = [...document.querySelectorAll("#trick .tc .wc")];
+  let fired = false;
+  const done = () => {
+    if (fired || !G || G.phase !== "trickDone") return;
+    fired = true;
+    apply({ type: "collect" });
+    schedule();
+  };
+  if (!r || FAST || !tcs.length) return done();
+  const anims = tcs.map((c, i) => flyOut(c, { left: r.left, top: r.top, width: 36 * stageScale, height: 54 * stageScale }, { dur: 480, delay: i * 30 }));
+  FX.windTrail(tcs, 560, isMe(w) ? "gold" : "smoke");
+  Promise.all(anims.map((a) => a.finished)).then(done, done);
+  setTimeout(done, 900); // falls Animationen im Hintergrund-Tab pausieren
+}
+
+function roundEndEffects() {
+  const h = G.roundResult;
+  h.delta.forEach((d, p) => {
+    const t = isMe(p) ? $("#me-plate .me-top") : document.querySelector(`.seat[data-p="${p}"] .nameplate`);
+    if (t) {
+      scorePop(t, `${d > 0 ? "+" : ""}${d}`, d < 0);
+      if (d > 0) FX.coins(t, isMe(p) ? 34 : 14); else FX.smoke(t, isMe(p) ? 34 : 16);
+    }
+  });
+  Snd.play(h.delta[0] > 0 ? "good" : "bad");
+}
+
+function scorePop(target, text, neg) {
+  const r = target.getBoundingClientRect();
+  const s = el("div", `scorepop ${neg ? "neg" : ""}`, text);
+  s.style.left = `${r.left + r.width / 2}px`;
+  s.style.top = `${r.top}px`;
+  document.body.appendChild(s);
+  setTimeout(() => s.remove(), 2300);
+}
+
+function toast(text) {
+  const t = el("div", "toast", text);
+  $("#toasts").appendChild(t);
+  setTimeout(() => t.remove(), 4300);
+}
+
+function banner(title, text, bad = false, secs = 2.1) {
+  const b = $("#banner");
+  b.className = bad ? "bad" : "";
+  b.innerHTML = `<div class="t">${title}</div>${text ? `<div class="d">${text}</div>` : ""}`;
+  b.style.setProperty("--dur", `${secs}s`);
+  void b.offsetWidth;
+  b.classList.add("show");
+  clearTimeout(banner.t);
+  banner.t = setTimeout(() => b.classList.remove("show"), secs * 1000);
+}
+
+// ------------------------------------------------------------------ Overlays
+function overlay(html, cls = "") {
+  const o = $("#overlay");
+  o.innerHTML = `<div class="panel ${cls}">${html}</div>`;
+  o.classList.add("show");
+  if (cls === "start") StartBG.show(); else StartBG.hide();
+  return o;
+}
+const closeOverlay = () => { $("#overlay").classList.remove("show"); $("#overlay").innerHTML = ""; StartBG.hide(); };
+
+/** Platzierung zu gegebenen Punkten: gleiche Punkte = gleicher Platz; Reihenfolge stabil nach Platz, dann Sitz */
+function standings(totals) {
+  const order = [...totals.keys()].sort((x, y) => totals[y] - totals[x] || x - y);
+  const place = totals.map((v) => 1 + totals.filter((o) => o > v).length);
+  return { order, place };
+}
+
+const RR_H = 52; // Zeilenhöhe der Rangliste
+
+function showRoundResult() {
+  if (!G || G.phase !== "roundDone") return;
+  clearTimeout(botTimer);
+  const h = G.roundResult;
+  const last = G.round >= G.rounds;
+  const before = standings(h.total.map((t, p) => t - h.delta[p]));
+  const after = standings(h.total);
+  const animate = !FAST && countUp.done !== h;
+  const start = animate ? before : after;
+  const rows = [...Array(G.n).keys()].map((p) => {
+    const hit = h.bids[p] === h.won[p];
+    const idx = start.order.indexOf(p);
+    return `<div class="rr ${isMe(p) ? "me" : ""}" data-p="${p}" style="top:${idx * RR_H}px">
+      <span class="pl">${start.place[p]}.</span>
+      <span class="nmc">${avatarHTML(p)}${G.names[p]}<i class="mv"></i></span>
+      <span>${h.bids[p]}</span>
+      <span class="${hit ? "ok" : "miss"}">${h.won[p]} ${hit ? "✓" : "✗"}</span>
+      <span class="d ${h.delta[p] >= 0 ? "pos" : "neg"}">${h.delta[p] > 0 ? "+" : ""}${h.delta[p]}</span>
+      <span class="t">${animate ? h.total[p] - h.delta[p] : h.total[p]}</span></div>`;
+  }).join("");
+  const mine = h.bids[0] === h.won[0];
+  overlay(`
+    <h2>Runde ${G.round} von ${G.rounds}</h2>
+    <p class="sub">${mine ? "🎯 Du hast deine Vorhersage genau getroffen!" : `Knapp daneben: ${h.bids[0]} angesagt, ${h.won[0]} gemacht.`}</p>
+    <div class="rres">
+      <div class="rr h"><span class="pl">#</span><span class="nmc">Spieler</span><span>Ansage</span><span>Stiche</span><span>Punkte</span><span>Gesamt</span></div>
+      <div class="rlist" style="height:${G.n * RR_H}px">${rows}</div>
+    </div>
+    <button class="bigbtn" id="next-round">${last ? "Zum Endergebnis" : `Weiter zu Runde ${G.round + 1}`}</button>
+    <button class="bigbtn alt" id="open-block">📜 Block der Wahrheit</button>`, "rres");
+  $("#next-round").onclick = () => { closeOverlay(); apply({ type: "next" }); schedule(); };
+  $("#open-block").onclick = () => showBlock(showRoundResult);
+  if (animate) countUp(h, before, after);
+}
+
+/** Erst zählen die Punkte in der alten Reihenfolge hoch, dann rutschen die Spieler auf ihre neuen Plätze */
+function countUp(h, before, after) {
+  countUp.done = h;
+  const rows = [...document.querySelectorAll(".rres .rlist .rr")];
+  let t0 = 250;
+  before.order.forEach((p, k) => {
+    const row = rows.find((r) => +r.dataset.p === p);
+    const tEl = row.querySelector(".t"), dEl = row.querySelector(".d");
+    const from = h.total[p] - h.delta[p], to = h.total[p];
+    dEl.style.visibility = "hidden";
+    setTimeout(() => {
+      dEl.style.visibility = "";
+      row.classList.add("pop");
+      Snd.play(h.delta[p] > 0 ? "tick" : "err");
+      const steps = 10;
+      for (let i = 1; i <= steps; i++) {
+        setTimeout(() => {
+          tEl.textContent = Math.round(from + ((to - from) * i) / steps);
+          tEl.classList.remove("tick"); void tEl.offsetWidth; tEl.classList.add("tick");
+        }, i * 45);
+      }
+    }, t0 + k * 240);
+  });
+  // danach neu sortieren
+  const moveAt = t0 + G.n * 240 + 600;
+  setTimeout(() => {
+    let moved = false;
+    rows.forEach((row) => {
+      const p = +row.dataset.p;
+      const from = before.order.indexOf(p), to = after.order.indexOf(p);
+      row.style.top = `${to * RR_H}px`;
+      row.querySelector(".pl").textContent = `${after.place[p]}.`;
+      const d = before.place[p] - after.place[p];
+      const mv = row.querySelector(".mv");
+      if (d > 0) { mv.textContent = `▲${d}`; mv.className = "mv up"; }
+      else if (d < 0) { mv.textContent = `▼${-d}`; mv.className = "mv down"; }
+      if (from !== to) { moved = true; row.classList.add(to < from ? "rise" : "fall"); }
+    });
+    if (moved) Snd.play("deal");
+  }, moveAt);
+}
+
+function showBlock(back = null) {
+  if (!G) return;
+  const ps = [...Array(G.n).keys()];
+  const head = `<tr><th class="rn">Runde</th>${ps.map((p) => `<th colspan="2" class="pc" style="color:${SEAT_COLORS[p]}">${G.names[p]}</th>`).join("")}</tr>`;
+  let body = "";
+  for (let r = 1; r <= G.rounds; r++) {
+    const h = G.history[r - 1];
+    const cur = !h && r === G.round;
+    body += `<tr class="${cur ? "cur" : !h ? "future" : ""}"><td class="rn">${r}</td>`;
+    for (const p of ps) {
+      if (h) {
+        const d = h.delta[p];
+        body += `<td class="pc"><span class="bt">${h.bids[p]} → ${h.won[p]}</span></td><td><span class="tot">${h.total[p]}</span> <span class="d ${d >= 0 ? "pos" : "neg"}">${d > 0 ? "+" : ""}${d}</span></td>`;
+      } else if (cur) {
+        const b = G.bids[p] !== null && hiddenBid(p) ? "?" : G.bids[p];
+        body += `<td class="pc"><span class="bt">${b === null ? "–" : `Ansage ${b}`}</span></td><td><span class="bt">${b === null ? "" : `${G.won[p]} Stiche`}</span></td>`;
+      } else body += `<td class="pc"></td><td></td>`;
+    }
+    body += "</tr>";
+  }
+  const hits = ps.map((p) => G.history.filter((h) => h.bids[p] === h.won[p]).length);
+  const graph = blockView === "grafik";
+  const chart = G.history.length ? chartSVG() : `<p class="sub" style="padding:30px 0">Die Grafik erscheint nach der ersten Runde.</p>`;
+  overlay(`
+    <button class="round small close" id="blk-close">✕</button>
+    <div class="seg blk-view"><button data-v="tabelle" class="${graph ? "" : "on"}">▦ Tabelle</button><button data-v="grafik" class="${graph ? "on" : ""}">📈 Verlauf</button></div>
+    <h2>📜 Block der Wahrheit</h2>
+    ${graph ? `<div class="block-graph">${chart}</div>` : `<div class="block-wrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`}
+    <div class="block-sum">${ps.map((p) => `<span class="pill"><i style="background:${SEAT_COLORS[p]}"></i>${G.names[p]}: <b>${G.scores[p]}</b> · ${hits[p]}/${G.history.length} getroffen</span>`).join(" ")}</div>`, "block");
+  $("#blk-close").onclick = () => (back ? back() : closeOverlay());
+  document.querySelectorAll(".blk-view button").forEach((b) => (b.onclick = () => {
+    blockView = b.dataset.v;
+    store.set("wz-block", blockView);
+    showBlock(back);
+  }));
+  if (!graph) {
+    const cur = document.querySelector(".block tr.cur") || document.querySelectorAll(".block tbody tr")[Math.max(0, G.history.length - 1)];
+    if (cur) cur.scrollIntoView({ block: "center" });
+  }
+}
+let blockView = store.get("wz-block", "tabelle");
+
+function showLastTrick() {
+  if (!G || !G.lastTrick) return;
+  const lt = G.lastTrick;
+  overlay(`<h2>Letzter Stich</h2>
+    <div class="lt-row">${lt.cards.map((t) => `<div class="it ${t.p === lt.winner ? "win" : ""}">${cardHTML(t.c)}<span>${nameOf(t.p)}</span></div>`).join("")}</div>
+    <p class="sub">${isMe(lt.winner) ? "Du hast" : `${G.names[lt.winner]} hat`} ihn gewonnen.</p>
+    <button class="bigbtn alt" id="lt-close">Schließen</button>`);
+  $("#lt-close").onclick = closeOverlay;
+}
+
+function chartSVG() {
+  const Wd = 640, Ht = 220, PL = 40, PR = 12, PT = 12, PB = 24;
+  const R = G.history.length;
+  const all = [0, ...G.history.flatMap((h) => h.total)];
+  const lo = Math.min(...all), hi = Math.max(...all, 10);
+  const RX = G.rounds;  // Achse immer bis zur letzten Runde
+  const X = (r) => PL + (r / RX) * (Wd - PL - PR);
+  const Y = (v) => PT + (1 - (v - lo) / (hi - lo || 1)) * (Ht - PT - PB);
+  let g = "";
+  const step = hi - lo > 400 ? 100 : 50;
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
+    g += `<line x1="${PL}" x2="${Wd - PR}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v === 0 ? "#6b5f99" : "#2e2850"}" stroke-width="${v === 0 ? 1.5 : 1}"/><text x="${PL - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+  }
+  for (let r = 1; r <= RX; r++) {
+    if (RX <= 12 || r % 2 === 0 || r === 1) g += `<text x="${X(r)}" y="${Ht - 6}" text-anchor="middle" ${r > R ? 'opacity=".45"' : ""}>${r}</text>`;
+    g += `<line x1="${X(r)}" x2="${X(r)}" y1="${Ht - PB}" y2="${Ht - PB + 3}" stroke="#3e3473"/>`;
+  }
+  for (let p = G.n - 1; p >= 0; p--) {
+    const pts = [[X(0), Y(0)], ...G.history.map((h, i) => [X(i + 1), Y(h.total[p])])];
+    g += `<polyline fill="none" stroke="${SEAT_COLORS[p]}" stroke-width="${isMe(p) ? 4 : 2.5}" stroke-linejoin="round" points="${pts.map((q) => q.join(",")).join(" ")}"/>`;
+    const [lx, ly] = pts[pts.length - 1];
+    g += `<circle cx="${lx}" cy="${ly}" r="4" fill="${SEAT_COLORS[p]}"/>`;
+  }
+  return `<svg class="chart" viewBox="0 0 ${Wd} ${Ht}">${g}</svg>
+    <div class="legend">${G.names.map((nm, p) => `<span><i style="background:${SEAT_COLORS[p]}"></i>${nm}</span>`).join("")}</div>`;
+}
+
+function showResults() {
+  if (!G) return;
+  clearTimeout(botTimer);
+  const rk = W.ranking(G);
+  const iWin = rk[0].score === G.scores[0];
+  const hits = (p) => G.history.filter((h) => h.bids[p] === h.won[p]).length;
+  const rows = rk.map((r) => `<div class="r ${r.place === 1 ? "win" : ""}">
+      <span>${r.place === 1 ? "👑" : `${r.place}.`} ${G.names[r.p]} <span class="st">· ${hits(r.p)} von ${G.history.length} Vorhersagen getroffen</span></span>
+      <span class="num">${r.score}</span></div>`).join("");
+  const tie = rk.filter((r) => r.place === 1).length > 1;
+  overlay(`<h2>${iWin ? (tie ? "Geteilter Sieg!" : "Du gewinnst!") : `${G.names[rk[0].p]} gewinnt`}</h2>
+    <p class="sub">${LEVEL_NAME[cfg.level]} · ${G.n} Spieler${G.opts.pm1 ? " · Plus/minus Eins" : ""}${G.opts.hellsehen ? " · Hellsehen" : ""}${G.opts.verdeckt ? " · Verdeckter Tipp" : ""}${G.opts.geheim ? " · Geheime Vorhersage" : ""}${G.opts.zfrei ? " · Nach Zauberer frei" : ""}</p>
+    <div class="results">${rows}</div>
+    ${chartSVG()}
+    ${coach && coach.points.length > 3 ? `<button class="bigbtn" id="res-review">🔮 Deine Partie im Rückblick</button>` : ""}
+    <button class="bigbtn ${coach && coach.points.length > 3 ? "alt" : ""}" id="res-new">Neues Spiel</button>
+    <button class="bigbtn alt" id="res-block">📜 Block der Wahrheit</button>`, "results");
+  $("#res-new").onclick = showStart;
+  if ($("#res-review")) $("#res-review").onclick = () => showReview(showResults);
+  $("#res-block").onclick = () => showBlock(showResults);
+  if (iWin && !showResults.done) { confetti(); Snd.play("fanfare"); FX.fireworks(7); }
+  showResults.done = true;
+}
+
+// ------------------------------------------------------------------ Rückblick nach der Partie (Vorbild: Kuhhandel KI)
+// Übersicht: schlanke Zeilen mit ▶ – Einzelheiten zeigt ein kleines Replay-Fenster (Stich oder Ansage nachgespielt).
+const RV = { W: 640, H: 220, L: 40, R: 12, T: 14, B: 24 };
+const rvCard = (c, w = 46, cls = "") => `<div class="rv-c ${cls}" style="--w:${w}px">${Cards.cardHTML(c)}</div>`;
+const rvPct = (v) => (v > 0 && v < 0.01 ? "<1" : Math.round(v * 100));
+const rvRing = (frac, center) => `<svg class="rv-ring" viewBox="0 0 42 42" aria-hidden="true">
+  <circle class="rbg" cx="21" cy="21" r="15.915"/><circle class="rfg" cx="21" cy="21" r="15.915" data-v="${Math.round(frac * 100)}" style="stroke-dasharray:0 100"/>
+  <text x="21" y="24.5" text-anchor="middle">${center}</text></svg>`;
+const rvMeter = (label, a) => (a ? `<div class="rv-meter"><span>${label}</span><span class="mbar"><i data-w="${Math.round((100 * a.agree) / a.n)}"></i></span><b>${Math.round((100 * a.agree) / a.n)} %</b></div>` : "");
+const rvTile = (num, label, cls = "") => `<div class="rv-tile ${cls}"><b>${num}</b><span>${label}</span></div>`;
+const rvDelta = (d) => (Math.abs(d) < 1 ? `<span class="dl eq">±0</span>` : `<span class="dl ${d > 0 ? "up" : "down"}">${d > 0 ? "+" : "−"}${Math.abs(d)}</span>`);
+const rvTrumpChip = (t) => (t === null || t === undefined ? `<span class="schip none">kein Trumpf</span>` : Cards.suitChip(t));
+const rvName = (p) => (p === 0 ? "Du" : G.names[p]);
+
+function rvChance(name, color, b, a, me) {
+  return `<div class="rv-cr${me ? " me" : ""}" style="--c:${color}"><span class="cn">${name}${rvDelta(Math.round((a - b) * 100))}</span>
+    <span class="cbar"><i class="old" style="width:${(b * 100).toFixed(1)}%"></i><i class="new" data-w="${(a * 100).toFixed(1)}" style="width:${(b * 100).toFixed(1)}%"></i></span>
+    <b>${rvPct(a)}%</b></div>`;
+}
+
+function rvChart(S) {
+  const { W: Wd, H, L: PL, R, T, B } = RV;
+  const n = S.points.length;
+  const x = (i) => PL + (n > 1 ? (i / (n - 1)) * (Wd - PL - R) : 0);
+  const y = (v) => T + (1 - v) * (H - T - B);
+  const path = (vals) => vals.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
+  let g = "";
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) g += `<line class="grid" x1="${PL}" x2="${Wd - R}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${PL - 6}" y="${y(v) + 4}" text-anchor="end">${v * 100}%</text>`;
+  g += `<line class="fair" x1="${PL}" x2="${Wd - R}" y1="${y(1 / S.n)}" y2="${y(1 / S.n)}"/>`;
+  let last = null;
+  S.rounds.forEach((r, i) => {
+    if (r !== last && i > 0 && S.kinds[i] !== "end") {
+      const xr = x(i - 0.5);
+      g += `<line class="rl" x1="${xr}" x2="${xr}" y1="${T}" y2="${y(0)}"/>`;
+      if (S.totalRounds <= 12 || r % 2 === 1) g += `<text class="ax" x="${xr + 3}" y="${H - 6}">${r}</text>`;
+    }
+    last = r;
+  });
+  g += `<text class="ax" x="${PL}" y="${H - 6}">1</text>`;
+  const others = S.others.map((vals, q) => (q === 0 ? "" : `<path class="opp" style="stroke:${SEAT_COLORS[q]}" d="${path(vals)}"/>`)).join("");
+  const marks = S.moments.map((m, k) => {
+    const mx = (x(m.i - 1) + x(m.i)) / 2, my = (y(S.points[m.i - 1]) + y(S.points[m.i])) / 2;
+    const by = Math.max(T + 10, Math.min(y(S.points[m.i - 1]), y(S.points[m.i])) - 20);
+    return `<g class="tm${m.kind === "ai" ? " ai" : ""}" data-m="${k}"><line x1="${mx}" x2="${mx}" y1="${by + 9}" y2="${my}"/><rect x="${mx - 9}" y="${by - 9}" width="18" height="18"/><text x="${mx}" y="${by + 4}" text-anchor="middle">${k + 1}</text></g>`;
+  }).join("");
+  return `<svg class="rv-chart" viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Siegchance im Spielverlauf">${g}${others}
+    <path class="me" style="stroke:${SEAT_COLORS[0]}" d="${path(S.points)}"/>
+    <line class="cross" x1="0" x2="0" y1="${T}" y2="${y(0)}" style="display:none"/><rect class="dot" width="8" height="8" style="display:none"/>${marks}</svg>`;
+}
+
+// ---- Replays: Daten für das kleine Fenster
+let RV_LIST = [];
+const rvPlayBtn = (spec) => { RV_LIST.push(spec); return `<button class="rv-play" data-rp="${RV_LIST.length - 1}" title="Nachspielen" aria-label="Nachspielen">▶</button>`; };
+/** Stich nachspielen. ai = { you, ai } markiert deine Karte und zeigt, was die KI gespielt hätte. */
+function rvTrickSpec(t, extra = {}) {
+  const won = (t.wonAll || []).slice();
+  if (won.length) won[t.winner] -= 1;   // vor dem Stich
+  return { type: "trick", title: `Runde ${t.round} · Stich ${t.no}`, cards: t.cards, winner: t.winner, trump: t.trump, bids: t.bids, won, ...extra };
+}
+/** Ansage nachspielen: deine Hand, dann die Ansagen der Reihe nach (null = noch nicht angesagt). */
+function rvBidSpec(round, hand, bids, dealer, trump, extra = {}) {
+  return { type: "bid", title: `Runde ${round} · Ansage`, round, hand, bids, dealer, trump, ...extra };
+}
+const rvHist = (round) => G.history.find((h) => h.round === round);
+function rvResultOf(round) {
+  const h = rvHist(round);
+  return h ? { bid: h.bids[0], won: h.won[0], delta: h.delta[0] } : null;
+}
+
+/** Eine Zeile der Übersicht */
+function rvRow({ num = null, tag = null, cls = "", title, sub = "", mid = "", right = "", spec = null }) {
+  return `<div class="rv-row ${cls}">${num !== null ? `<span class="rnum">${num}</span>` : ""}
+    <div class="rtxt">${tag ? `<span class="tag">${tag}</span>` : ""}<b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</div>
+    ${mid}${right}${spec ? rvPlayBtn(spec) : `<span class="rv-play off"></span>`}</div>`;
+}
+const rvVs = (you, ai, isCard) => `<div class="rv-vs"><span>Du</span>${isCard ? rvCard(you, 30) : `<b>${you}</b>`}<span class="ki">🤖 KI</span>${isCard ? rvCard(ai, 30) : `<b>${ai}</b>`}</div>`;
+
+/** Replay für eine KI-Abweichung (Ansage oder Karte) */
+function rvSpecFromDecision(x) {
+  if (x.cat === "play") {
+    const pt = coach.points[x.pt];
+    if (pt && pt.kind === "trick" && pt.round === x.round) return rvTrickSpec(pt, { ai: { you: x.you, ai: x.ai }, title: x.ctx });
+    return rvTrickSpec({ round: x.round, no: 0, cards: [...x.trick, { p: 0, c: x.you }], winner: null, trump: x.trump, bids: x.bids, wonAll: x.wonAll }, { ai: { you: x.you, ai: x.ai }, title: x.ctx });
+  }
+  if (x.trumpPick) return null;
+  return rvBidSpec(x.round, x.hand, x.bids, x.dealer, x.trump, { you: x.you, ai: x.ai, result: rvResultOf(x.round), title: x.ctx });
+}
+
+function showReview(back = null) {
+  if (!G || !coach) return;
+  const S = Coach.summary(coach, G);
+  const B = S.bids, P = S.plays;
+  RV_LIST = [];
+  const pctS = (a) => (a ? `${Math.round((100 * a.agree) / a.n)} %` : "–");
+
+  // Schlüsselmomente
+  const momentSpec = (m) => {
+    const pt = m.pt, ai = m.ai;
+    const extra = { before: m.before, after: m.after, title: m.title };
+    if (pt.kind === "trick") return rvTrickSpec(pt, { ...extra, ai: ai && ai.cat === "play" ? { you: ai.you, ai: ai.ai } : null, result: pt.result ? rvResultOf(pt.round) : null });
+    if (pt.kind === "bids" && coach.hands[pt.round]) {
+      return rvBidSpec(pt.round, sortedHand(coach.hands[pt.round].hand), pt.bids, pt.dealer, pt.trump,
+        { ...extra, you: pt.bids[0], ai: ai && ai.cat === "bid" && !ai.trumpPick ? ai.ai : null, result: rvResultOf(pt.round) });
+    }
+    return null;
+  };
+  const mSpecs = S.moments.map(momentSpec);
+  const momentsHTML = S.moments.length ? `<div class="rv-list">${S.moments.map((m, k) => rvRow({
+      num: k + 1, cls: `${m.d > 0 ? "up" : "down"}${m.kind === "ai" ? " ai" : ""}`, title: m.title, sub: m.detail,
+      right: `<div class="rv-ch"><small>deine Chance</small><span>${rvPct(m.before[0])}% → <b>${rvPct(m.after[0])}%</b></span></div>`, spec: mSpecs[k],
+    })).join("")}</div>` : `<p class="muted">Keine großen Ausschläge – deine Chancen haben sich eher gleichmäßig entwickelt.</p>`;
+
+  // Ansagen
+  const tpos = Math.max(0, Math.min(100, 50 + B.tendency * 25));
+  const tword = B.tendency > 0.25 ? ["eher zu vorsichtig", "warn"] : B.tendency < -0.25 ? ["eher zu gierig", "warn"] : ["genau richtig", "ok"];
+  const roundRows = B.highlights.map((r) => rvRow({
+    tag: r.kind === "best" ? "Volltreffer" : "Daneben", cls: r.kind === "best" ? "up" : "down", title: `Runde ${r.round}`,
+    sub: `${r.bid} angesagt, ${r.won} gemacht`, right: `<span class="rv-pts ${r.delta >= 0 ? "up" : "down"}">${r.delta > 0 ? "+" : ""}${r.delta}</span>`,
+    spec: r.hand ? rvBidSpec(r.round, r.hand, r.bids, rvHist(r.round).dealer, r.trump, { result: { bid: r.bid, won: r.won, delta: r.delta }, you: r.bid }) : null,
+  })).join("");
+  const aiRows = (xs) => (xs.length ? `<div class="rv-list">${xs.map((x) => rvRow({
+      title: x.ctx, mid: rvVs(x.trumpPick ? W.SUITS[x.you].color : x.you, x.trumpPick ? W.SUITS[x.ai].color : x.ai, x.cat === "play"), spec: rvSpecFromDecision(x),
+    })).join("")}</div>` : `<p class="muted">Hier hätte die KI nirgends deutlich anders entschieden.</p>`);
+  const tabB = `
+    <div class="rv-tiles">${rvTile(`${B.hit}/${B.rounds}`, "getroffen", B.hit * 2 >= B.rounds ? "good" : "")}${rvTile(B.high, "zu viel angesagt", B.high ? "bad" : "")}
+      ${rvTile(B.low, "zu wenig angesagt", B.low ? "bad" : "")}${rvTile((B.points > 0 ? "+" : "") + B.points, "Punkte", B.points >= 0 ? "good" : "bad")}</div>
+    <div class="rv-scale"><div class="st"><b>Deine Ansagen</b><span class="${tword[1]}">${tword[0]}</span></div>
+      <div class="sbar"><i class="mid"></i><span class="mk" data-l="${tpos.toFixed(1)}"></span></div>
+      <div class="sl"><span>zu gierig</span><span>passend</span><span>zu vorsichtig</span></div>
+      <div class="snote">Im Schnitt ${Math.abs(B.tendency).toFixed(1)} Stiche ${B.tendency >= 0 ? "mehr" : "weniger"} gemacht als angesagt</div></div>
+    <h4>Beste und schlechteste Runden</h4>${roundRows ? `<div class="rv-list">${roundRows}</div>` : `<p class="muted">Keine besonders auffälligen Runden.</p>`}
+    <h4>Hier hätte die KI anders angesagt</h4>${rvMeter("Wie die KI", B.agree)}${aiRows(B.notable)}`;
+  const tabP = `
+    <div class="rv-tiles">${rvTile(`${P.won}/${P.total}`, "Stiche geholt")}${rvTile(P.z, "Zauberer gespielt")}${rvTile(P.n, "Narren gespielt")}
+      ${rvTile(P.trumpWins, "mit Trumpf gestochen")}${rvTile(P.over, "Stiche zu viel", P.over ? "bad" : "good")}</div>
+    ${P.overTricks.length ? `<h4>Stiche, die du nicht wolltest</h4><p class="muted">Deine Ansage war schon erfüllt – diese Stiche haben Punkte gekostet.</p>
+      <div class="rv-list">${P.overTricks.map((t) => rvRow({ cls: "down", title: `Runde ${t.round} · Stich ${t.no}`, sub: `schon ${t.won - 1} von ${t.bid} – jetzt einer zu viel`,
+        mid: rvCard(t.cards.find((x) => x.p === 0).c, 30), spec: rvTrickSpec(t) })).join("")}</div>` : ""}
+    <h4>Hier hätte die KI anders gespielt</h4>${rvMeter("Wie die KI", P.agree)}${aiRows(P.notable)}`;
+
+  overlay(`<h2>${S.won ? "🏆 " : ""}Deine Partie im Rückblick</h2>
+    ${S.agree ? `<div class="rv-head">${rvRing(S.agree.agree / S.agree.n, pctS(S.agree))}
+      <div><b>Du hast in ${pctS(S.agree)} der Fälle so entschieden wie die KI.</b>${rvMeter("Ansagen", B.agree)}${rvMeter("Ausspielen", P.agree)}</div></div>` : ""}
+    <h3>Siegchance</h3>
+    <div class="rv-legend">${S.names.map((nm, q) => `<span class="${q === 0 ? "me" : ""}"><i style="background:${SEAT_COLORS[q]}"></i>${q === 0 ? "Du" : nm}</span>`).join("")}<span class="hint">Fahr über die Kurve · Nummer = Replay</span></div>
+    ${rvChart(S)}<div class="rv-cap" id="rv-cap">&nbsp;</div>
+    <h4>Deine Schlüsselmomente</h4>${momentsHTML}
+    <div class="rv-tabs"><button data-tab="b" class="on">🎯 Ansagen</button><button data-tab="p">🃏 Stiche</button></div>
+    <section class="rv-tab" data-tab="b">${tabB}</section><section class="rv-tab" data-tab="p" hidden>${tabP}</section>
+    <p class="rv-foot">Einschätzungen der trainierten KI: stark, aber nicht perfekt – eine Zweitmeinung, kein Urteil.</p>
+    <button class="bigbtn alt" id="rv-close">Zurück</button>`, "review");
+  $("#rv-close").onclick = () => (back ? back() : closeOverlay());
+  const ov = $("#overlay");
+  ov.querySelectorAll(".rv-play[data-rp]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); showReplay(RV_LIST[+b.dataset.rp]); }));
+  ov.querySelectorAll(".rv-chart .tm").forEach((g) => g.addEventListener("click", () => { const s = mSpecs[+g.dataset.m]; if (s) showReplay(s); }));
+  const animate = (root) => setTimeout(() => {
+    root.querySelectorAll(".rfg").forEach((c) => { c.style.strokeDasharray = `${c.dataset.v} ${100 - c.dataset.v}`; });
+    root.querySelectorAll(".mbar i").forEach((b) => { b.style.width = `${b.dataset.w}%`; });
+    root.querySelectorAll(".mk").forEach((m) => { m.style.left = `${m.dataset.l}%`; });
+  }, 80);
+  animate(ov);
+  ov.querySelectorAll(".rv-tabs button").forEach((b) => (b.onclick = () => {
+    ov.querySelectorAll(".rv-tabs button").forEach((x) => x.classList.toggle("on", x === b));
+    ov.querySelectorAll("section.rv-tab").forEach((sec) => {
+      sec.hidden = sec.dataset.tab !== b.dataset.tab;
+      if (!sec.hidden) { sec.querySelectorAll(".mbar i").forEach((x) => { x.style.width = "0"; }); sec.querySelectorAll(".mk").forEach((x) => { x.style.left = "50%"; }); animate(sec); }
+    });
+  }));
+  const svg = ov.querySelector(".rv-chart"), cap = $("#rv-cap"), n = S.points.length;
+  const pick = (e) => {
+    const r = svg.getBoundingClientRect(), span = RV.W - RV.L - RV.R;
+    const i = Math.max(0, Math.min(n - 1, Math.round(((((e.clientX - r.left) / r.width) * RV.W - RV.L) / span) * (n - 1))));
+    const px = RV.L + (n > 1 ? (i / (n - 1)) * span : 0), py = RV.T + (1 - S.points[i]) * (RV.H - RV.T - RV.B);
+    const cr = svg.querySelector(".cross"), dot = svg.querySelector(".dot");
+    cr.setAttribute("x1", px); cr.setAttribute("x2", px); cr.style.display = "";
+    dot.setAttribute("x", px - 4); dot.setAttribute("y", py - 4); dot.style.display = "";
+    const all = S.names.map((nm, q) => [q === 0 ? "Du" : nm, S.others[q][i], q]).sort((a, b) => b[1] - a[1])
+      .map(([nm, v, q]) => `<span class="${q === 0 ? "me" : ""}" style="color:${SEAT_COLORS[q]}">${nm} ${rvPct(v)}%</span>`).join(" · ");
+    cap.innerHTML = `<div>${all}</div><div class="muted">${S.labels[i]}</div>`;
+  };
+  svg.addEventListener("pointermove", pick);
+  svg.addEventListener("pointerdown", pick);
+}
+
+// ---- Replay-Fenster: kleiner Tisch, alle Spieler im Kreis, Ablauf Schritt für Schritt mit Klartext darunter
+function showReplay(spec) {
+  if (!spec || !G) return;
+  const n = G.n, SW = 460, SH = 320, CX = SW / 2, CY = 150;
+  const ang = (p) => Math.PI / 2 + (p * 2 * Math.PI) / n;
+  const seatXY = (p) => [CX + 182 * Math.cos(ang(p)), CY + 128 * Math.sin(ang(p))];
+  const slotXY = (p) => [CX + 74 * Math.cos(ang(p)), CY + 50 * Math.sin(ang(p))];
+  const bidTxt = (p) => (spec.bids && spec.bids[p] !== null && spec.bids[p] !== undefined ? spec.bids[p] : "…");
+  const seats = [...Array(n).keys()].map((p) => {
+    const [x, y] = seatXY(p);
+    const info = spec.type === "trick" ? `Ansage ${bidTxt(p)} · <b class="w">${spec.won ? spec.won[p] : 0}</b> Stiche` : `<span class="bb">Ansage <b>?</b></span>`;
+    return `<div class="rp-seat${p === 0 ? " me" : ""}" data-p="${p}" style="left:${x}px;top:${y}px;--c:${SEAT_COLORS[p]}">${avatarHTML(p)}<span class="nm">${rvName(p)}</span><span class="info">${info}</span></div>`;
+  }).join("");
+  let center = "";
+  if (spec.type === "trick") {
+    center = spec.cards.map((t, i) => { const [x, y] = seatXY(t.p); return `<div class="rp-card" data-i="${i}" data-p="${t.p}" style="left:${x}px;top:${y}px">${rvCard(t.c, 54)}</div>`; }).join("");
+    if (spec.ai) { const [x, y] = slotXY(0); center += `<div class="rp-card ghost" style="left:${x + 112}px;top:${y + 38}px">${rvCard(spec.ai.ai, 54)}<span class="lbl">🤖 KI</span></div>`; }
+  } else {
+    center = `<div class="rp-hand">${spec.hand.map((c) => rvCard(c, 44)).join("")}</div>`;
+  }
+  const bars = spec.before && spec.after ? `<div class="rp-bars"><div class="rp-h">Siegchancen</div>${G.names.map((_, q) => rvChance(rvName(q), SEAT_COLORS[q], spec.before[q], spec.after[q], q === 0)).join("")}</div>` : "";
+  const o = el("div", "rp-ov", `<div class="panel rp">
+    <h2>${spec.title}</h2>
+    <div class="rp-stage" style="width:${SW}px;height:${SH}px"><div class="rp-trump">Trumpf ${rvTrumpChip(spec.trump)}</div>${seats}${center}</div>
+    <div class="rp-cap">&nbsp;</div><div class="rp-res"></div>${bars}
+    <div class="rp-btns"><button class="bigbtn alt" id="rp-again">⟲ Nochmal</button><button class="bigbtn" id="rp-close">Schließen</button></div></div>`);
+  document.body.appendChild(o);
+  // Bühne passt sich schmalen Bildschirmen an
+  const st = o.querySelector(".rp-stage");
+  const k = Math.min(1, (o.querySelector(".panel").clientWidth - 24) / SW);
+  st.style.transform = `scale(${k})`; st.style.marginBottom = `${(k - 1) * SH}px`; st.style.marginRight = `${(k - 1) * SW}px`;
+  const close = () => o.remove();
+  o.onclick = (e) => { if (e.target === o) close(); };
+  o.querySelector("#rp-close").onclick = close;
+  o.querySelector("#rp-again").onclick = () => { close(); showReplay(spec); };
+  const cap = o.querySelector(".rp-cap"), res = o.querySelector(".rp-res");
+  const at = (ms, fn) => setTimeout(() => { if (o.isConnected) fn(); }, ms);
+  const say = (html) => { cap.innerHTML = html; cap.classList.remove("in"); void cap.offsetWidth; cap.classList.add("in"); };
+  let t = 400;
+  if (spec.type === "trick") {
+    const cards = [...o.querySelectorAll(".rp-card[data-i]")];
+    spec.cards.forEach((c, i) => {
+      at(t, () => {
+        const [x, y] = slotXY(c.p);
+        Object.assign(cards[i].style, { left: `${x}px`, top: `${y}px` });
+        cards[i].classList.add("in");
+        say(`<b>${rvName(c.p)}</b> ${c.p === 0 ? "spielst" : "spielt"} ${W.cardName(c.c)}`);
+      });
+      t += 900;
+      if (spec.ai && c.p === 0) {
+        at(t, () => { o.querySelector(".rp-card.ghost").classList.add("in"); say(`Du spielst <b>${W.cardName(spec.ai.you)}</b> – die KI hätte <b>${W.cardName(spec.ai.ai)}</b> gespielt`); });
+        t += 1800;
+      }
+    });
+    if (spec.winner !== null && spec.winner !== undefined) {
+      const wi = spec.cards.findIndex((c) => c.p === spec.winner);
+      at(t, () => { cards[wi].classList.add("win"); say(`<b>${rvName(spec.winner)}</b> ${spec.winner === 0 ? "holst" : "holt"} den Stich mit ${W.cardName(spec.cards[wi].c)}`); });
+      t += 1100;
+      at(t, () => {
+        const [x, y] = seatXY(spec.winner);
+        cards.forEach((c) => { Object.assign(c.style, { left: `${x}px`, top: `${y}px` }); c.classList.add("out"); });
+        const g = o.querySelector(".rp-card.ghost"); if (g) g.classList.remove("in");
+        const w = o.querySelector(`.rp-seat[data-p="${spec.winner}"] .w`);
+        if (w) { w.textContent = +w.textContent + 1; w.classList.add("pop"); }
+      });
+      t += 700;
+    }
+  } else {
+    const order = [...Array(n).keys()].map((i) => (spec.dealer + 1 + i) % n);
+    at(t, () => say(`Deine Karten in Runde ${spec.round}`));
+    t += 1300;
+    order.forEach((p) => {
+      const b = spec.bids ? spec.bids[p] : null;
+      if (b === null || b === undefined) return;
+      at(t, () => {
+        const bb = o.querySelector(`.rp-seat[data-p="${p}"] .bb`);
+        bb.innerHTML = `Ansage <b>${b}</b>`; bb.classList.add("pop");
+        say(p === 0 && spec.ai !== undefined && spec.ai !== null ? `Du sagst <b>${b}</b> an – die KI hätte <b>${spec.ai}</b> angesagt` : `<b>${rvName(p)}</b> ${p === 0 ? "sagst" : "sagt"} ${b} an`);
+      });
+      t += p === 0 && spec.ai !== undefined && spec.ai !== null ? 1900 : 800;
+    });
+    if (spec.bids && spec.bids[0] === null && spec.you !== undefined) {   // KI-Hinweis: deine Ansage kam als nächstes
+      at(t, () => {
+        const bb = o.querySelector(`.rp-seat[data-p="0"] .bb`);
+        bb.innerHTML = `Ansage <b>${spec.you}</b>`; bb.classList.add("pop");
+        say(spec.ai !== undefined && spec.ai !== null ? `Du sagst <b>${spec.you}</b> an – die KI hätte <b>${spec.ai}</b> angesagt` : `Du sagst ${spec.you} an`);
+      });
+      t += 1900;
+    }
+  }
+  if (spec.result) {
+    const r = spec.result;
+    at(t, () => { res.innerHTML = `Am Ende der Runde: <b>${r.bid}</b> angesagt, <b>${r.won}</b> gemacht <span class="rv-pts ${r.delta >= 0 ? "up" : "down"}">${r.delta > 0 ? "+" : ""}${r.delta}</span>`; res.classList.add("on"); });
+    t += 500;
+  }
+  at(t + 200, () => { const bb = o.querySelector(".rp-bars"); if (bb) { bb.classList.add("on"); bb.querySelectorAll(".cbar i.new").forEach((x) => { x.style.width = `${x.dataset.w}%`; }); } });
+}
+
+function confetti() {
+  if (FAST) return;
+  const c = el("canvas", "confetti");
+  document.body.appendChild(c);
+  c.width = innerWidth; c.height = innerHeight;
+  const ctx = c.getContext("2d");
+  const cols = ["#f5c542", "#2b63b5", "#2a9150", "#c0392b", "#7c5ce0", "#fff"];
+  const ps = Array.from({ length: 160 }, () => ({
+    x: Math.random() * c.width, y: -20 - Math.random() * c.height * 0.5, vx: (Math.random() - 0.5) * 3, vy: 2 + Math.random() * 4,
+    r: 4 + Math.random() * 6, a: Math.random() * 6, va: (Math.random() - 0.5) * 0.3, col: cols[Math.floor(Math.random() * cols.length)],
+  }));
+  let t = 0;
+  (function frame() {
+    ctx.clearRect(0, 0, c.width, c.height);
+    for (const p of ps) {
+      p.x += p.vx; p.y += p.vy; p.a += p.va;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.fillStyle = p.col; ctx.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); ctx.restore();
+    }
+    if (++t < 260) requestAnimationFrame(frame); else c.remove();
+  })();
+}
+
+const RULES_HTML = `
+  <button class="round small close" id="rules-close" style="float:right">✕</button>
+  <h2>📖 Regeln</h2>
+  <p>Ziel: In jeder Runde <b>genau</b> vorhersagen, wie viele Stiche man macht. Wer am Ende die meisten Punkte hat, gewinnt.</p>
+  <h3>Karten</h3>
+  <ul><li>60 Karten: vier Farben – Menschen (blau), Elfen (grün), Zwerge (rot), Riesen (gelb) – mit den Werten 1 bis 13.</li>
+  <li>4 <b>Zauberer</b>: immer höher als jede 13, gewinnen jeden Stich (der erste gespielte Zauberer gewinnt).</li>
+  <li>4 <b>Narren</b>: niedriger als jede 1, verlieren jeden Stich – außer es liegen nur Narren im Stich, dann gewinnt der erste.</li></ul>
+  <h3>Ablauf einer Runde</h3>
+  <ul><li>In Runde 1 bekommt jeder 1 Karte, in Runde 2 zwei usw. Gespielt wird, bis alle 60 Karten verteilt sind:
+    3 Spieler 20 Runden, 4 Spieler 15, 5 Spieler 12, 6 Spieler 10. Der Geber wechselt im Uhrzeigersinn.</li>
+  <li><b>Trumpf:</b> Die oberste Karte des Reststapels wird aufgedeckt, ihre Farbe ist Trumpf. Ein Narr bedeutet: kein Trumpf.
+    Ein Zauberer bedeutet: Der Geber sieht sich seine Karten an und bestimmt die Trumpffarbe. In der letzten Runde gibt es keinen Trumpf.</li>
+  <li><b>Vorhersage:</b> Beginnend links vom Geber sagt jeder reihum an, wie viele Stiche er machen wird (0 bis Kartenzahl).</li>
+  <li><b>Stiche:</b> Der linke Nachbar des Gebers spielt aus. Die ausgespielte Farbe muss bedient werden; wer nicht bedienen kann,
+    spielt Trumpf oder wirft ab. Zauberer und Narren dürfen <b>immer</b> gespielt werden, auch wenn man bedienen könnte.
+    Wer den Stich gewinnt, spielt den nächsten aus.</li>
+  <li>Den Stich gewinnt: der erste Zauberer, sonst der höchste Trumpf, sonst die höchste Karte der ausgespielten Farbe.</li>
+  <li>Wird mit einem <b>Zauberer</b> eröffnet, dürfen alle beliebige Karten spielen. Wird mit einem <b>Narren</b> eröffnet,
+    bestimmt erst die nächste Farbkarte die Farbe, die bedient werden muss (folgt ein Zauberer, ist alles frei).</li></ul>
+  <h3>Punkte</h3>
+  <ul><li>Richtig vorhergesagt: <b>20 Punkte + 10 je Stich</b> (0 angesagt und 0 gemacht = 20).</li>
+  <li>Daneben: <b>−10 Punkte je Stich</b> Abweichung, egal ob zu viel oder zu wenig.</li>
+  <li>Gleichstand am Ende: Der Sieg wird geteilt.</li></ul>
+  <h3>Varianten (aus der offiziellen Anleitung)</h3>
+  <ul><li><b>Plus/minus Eins:</b> Die Summe aller Ansagen darf nicht der Zahl der Stiche entsprechen – der Letzte darf die passende Zahl nicht sagen.</li>
+  <li><b>Hellsehen:</b> In der ersten Runde sieht jeder nur die Karten der anderen, nicht die eigene.</li>
+  <li><b>Verdeckter Tipp:</b> Alle schreiben ihre Vorhersage zuerst geheim auf, dann wird gleichzeitig aufgedeckt – niemand wird von den anderen beeinflusst.</li>
+  <li><b>Geheime Vorhersage:</b> Die Vorhersagen werden erst nach dem letzten Stich der Runde aufgedeckt.</li></ul>
+  <h3>Hausregel (nicht offiziell)</h3>
+  <ul><li><b>Nach Zauberer frei:</b> Sobald ein Zauberer im Stich liegt – auch wenn er nicht als erste Karte kam –, muss niemand mehr bedienen.
+  Offiziell gilt das nur, wenn der Stich mit einem Zauberer eröffnet wird; sonst bleibt die ausgespielte Farbe bestehen.</li></ul>
+  <p class="src">Nach der offiziellen Spielanleitung von AMIGO (Wizard von Ken Fisher). Inoffizielles Fan-Projekt, nicht verbunden mit AMIGO.</p>`;
+
+function showRules() {
+  const o = overlay(RULES_HTML, "rules");
+  o.querySelector("#rules-close").onclick = closeOverlay;
+}
+
+// ------------------------------------------------------------------ Start
+let startOpts = {
+  n: +store.get("wz-n", 4),
+  level: ({ profi: "schwer" })[store.get("wz-level", "mittel")] || store.get("wz-level", "mittel"),
+  pm1: store.get("wz-pm1", "0") === "1",
+  hellsehen: store.get("wz-hell", "0") === "1",
+  verdeckt: store.get("wz-verd", "0") === "1",
+  geheim: store.get("wz-geh", "0") === "1",
+  zfrei: store.get("wz-zfrei", "0") === "1",
+  name: store.get("wz-name", "Du"),
+};
+
+function showStart() {
+  clearTimeout(botTimer);
+  let saved = null;
+  try { saved = JSON.parse(store.get("wz-save", "null")); } catch (e) { saved = null; }
+  const canResume = saved && saved.G && saved.G.phase !== "gameOver";
+  const preview = `<div class="logo-cards">${cardHTML(5)}${cardHTML(55)}${cardHTML(59)}</div>`;
+  overlay(`${preview}
+    <canvas class="logo" id="logo" aria-label="Wizard"></canvas>
+    <p class="sub">Das Stich-Vorhersage-Spiel · offizielle Regeln</p>
+    ${canResume ? `<button class="bigbtn alt" id="resume">▶ Weiterspielen (Runde ${saved.G.round} von ${saved.G.rounds})</button>` : ""}
+    <button class="st-more" id="st-more">⚙ Einstellungen <span>▾</span></button>
+    <div class="st-setup">
+    <label>Dein Name <input type="text" id="in-name" value="${startOpts.name.replace(/"/g, "")}" maxlength="14"></label>
+    <label>Spieler
+      <div class="seg" id="in-n">${[3, 4, 5, 6].map((n) => `<button data-n="${n}" class="${startOpts.n === n ? "on" : ""}">${n}</button>`).join("")}</div>
+    </label>
+    <label>Gegner
+      <div class="seg" id="in-level">${["leicht", "mittel", "schwer"].map((l) => `<button data-l="${l}" class="${startOpts.level === l ? "on" : ""}">${LEVEL_NAME[l]}</button>`).join("")}</div>
+    </label>
+    <details class="st-vars" id="st-vars"><summary>Varianten <span id="v-count"></span></summary>
+    <div class="chk-wrap">
+      <fieldset class="chk-group">
+        <legend>Nur eine davon</legend>
+        <label class="chk one"><input type="checkbox" id="in-pm1" ${startOpts.pm1 ? "checked" : ""}><span>Plus/minus Eins<small>Die Ansagen dürfen zusammen nicht die Stichzahl ergeben.</small></span></label>
+        <label class="chk one"><input type="checkbox" id="in-verd" ${startOpts.verdeckt ? "checked" : ""}><span>Verdeckter Tipp<small>Alle sagen geheim an, dann wird gleichzeitig aufgedeckt.</small></span></label>
+        <label class="chk one"><input type="checkbox" id="in-geh" ${startOpts.geheim ? "checked" : ""}><span>Geheime Vorhersage<small>Die Ansagen bleiben bis zum Rundenende geheim.</small></span></label>
+      </fieldset>
+      <div class="chk-free">
+        <label class="chk"><input type="checkbox" id="in-hell" ${startOpts.hellsehen ? "checked" : ""}><span>Hellsehen<small>Erste Runde: Du siehst nur die Karten der anderen.</small></span></label>
+        <label class="chk"><input type="checkbox" id="in-zfrei" ${startOpts.zfrei ? "checked" : ""}><span>Hausregel: Nach Zauberer frei<small>Liegt ein Zauberer im Stich, muss niemand mehr bedienen.</small></span></label>
+      </div>
+    </div>
+    </details>
+    </div>
+    <button class="bigbtn" id="btn-start">Spiel starten</button>
+    <p class="fan">Inoffizielles Fan-Projekt nach den offiziellen Regeln – nicht verbunden mit AMIGO.</p>`, "start");
+  Logo.draw($("#logo"), 6);
+  // Startmenü ohne Box: die Bedienelemente schweben direkt über dem Hintergrundbild
+  document.querySelector(".panel.start").classList.add("sv-b");
+  const vCount = () => {
+    const n = ["#in-pm1", "#in-verd", "#in-geh", "#in-hell", "#in-zfrei"].filter((id) => $(id).checked).length;
+    $("#v-count").textContent = n ? `· ${n} aktiv` : "";
+  };
+  document.querySelectorAll(".chk input").forEach((i) => i.addEventListener("change", () => setTimeout(vCount)));
+  vCount();
+  // Plus/minus Eins braucht offene Ansagen; Verdeckter Tipp und Geheime Vorhersage schließen sich aus
+  // -> von den dreien ist höchstens eine aktiv (wie Radiobuttons, aber auch „keine“ geht)
+  const syncVariants = (changed) => {
+    if (changed.checked) ["#in-pm1", "#in-verd", "#in-geh"].forEach((id) => { if ($(id) !== changed) $(id).checked = false; });
+  };
+  ["#in-pm1", "#in-verd", "#in-geh"].forEach((id) => ($(id).onchange = (e) => syncVariants(e.target)));
+  fitPanel();
+  const upd = () => {};
+  document.querySelectorAll("#in-n button").forEach((b) => (b.onclick = () => {
+    startOpts.n = +b.dataset.n;
+    document.querySelectorAll("#in-n button").forEach((x) => x.classList.toggle("on", x === b));
+    upd();
+  }));
+  document.querySelectorAll("#in-level button").forEach((b) => (b.onclick = () => {
+    startOpts.level = b.dataset.l;
+    document.querySelectorAll("#in-level button").forEach((x) => x.classList.toggle("on", x === b));
+    upd();
+  }));
+  $("#btn-start").onclick = () => {
+    startOpts.name = ($("#in-name").value || "Du").trim().slice(0, 14) || "Du";
+    startOpts.pm1 = $("#in-pm1").checked;
+    startOpts.hellsehen = $("#in-hell").checked;
+    startOpts.verdeckt = $("#in-verd").checked;
+    startOpts.geheim = $("#in-geh").checked;
+    startOpts.zfrei = $("#in-zfrei").checked;
+    store.set("wz-zfrei", startOpts.zfrei ? "1" : "0");
+    store.set("wz-verd", startOpts.verdeckt ? "1" : "0"); store.set("wz-geh", startOpts.geheim ? "1" : "0");
+    store.set("wz-n", startOpts.n); store.set("wz-level", startOpts.level); store.set("wz-name", startOpts.name);
+    store.set("wz-pm1", startOpts.pm1 ? "1" : "0"); store.set("wz-hell", startOpts.hellsehen ? "1" : "0");
+    Portal.open(startGame, () => { closeOverlay(); BG.tint(null, true); });   // Portal öffnet sich, danach startet die Runde
+  };
+  const rs = $("#resume");
+  if (rs) rs.onclick = () => Portal.open(() => resume(saved), () => { closeOverlay(); BG.tint(null, true); });
+}
+
+/** Start-Panel ohne Scrollen: zur Not verkleinern, bis es ins Fenster passt */
+function fitPanel() {
+  const p = document.querySelector(".panel.start");
+  if (!p) return;
+  p.style.transform = "";
+  const top = p.getBoundingClientRect().top + (document.querySelector("#overlay").scrollTop || 0);
+  const avail = innerHeight - Math.max(0, top) - 10;   // Platz unterhalb des oberen Rands des Menüs
+  const h = p.offsetHeight;
+  const k = Math.min(1, avail / h);
+  p.style.transform = k < 1 ? `scale(${k})` : "";
+}
+window.addEventListener("resize", fitPanel);
+
+function startGame() {
+  Snd.init();
+  cfg = { name: startOpts.name, n: startOpts.n, level: startOpts.level, opts: { pm1: startOpts.pm1, hellsehen: startOpts.hellsehen, verdeckt: startOpts.verdeckt, geheim: startOpts.geheim, zfrei: startOpts.zfrei } };
+  const names = [cfg.name, ...OPP_NAMES.slice(0, cfg.n - 1)];
+  G = W.newGame({ names, opts: cfg.opts });
+  coach = Coach.fresh(G);
+  try { Coach.after(coach, G, { kind: "start" }); } catch (e) { /* ohne KI-Netz */ }
+  bubbles = {}; tip = null; showResults.done = false;
+  BG.tint(null, true);   // neue Partie: Hintergrund sofort neutral, Trumpffarbe erst nach dem Aufdecken
+  closeOverlay();
+  dealAnim = true;
+  startReveal();
+  save();
+  render();
+  dealSoon();
+  dealAnim = false;
+  banner("Runde 1", `${nameOf(G.dealer)} ${isMe(G.dealer) ? "gibst" : "gibt"} – ${G.rounds} Runden insgesamt`, false, 1.8);
+  if (G.trumpCard !== null && W.isZ(G.trumpCard)) toast(`Zauberer aufgedeckt – ${isMe(G.dealer) ? "du bestimmst" : `${G.names[G.dealer]} bestimmt`} den Trumpf.`);
+  schedule();
+}
+
+function resume(saved) {
+  G = saved.G;
+  cfg = saved.cfg;
+  try { coach = JSON.parse(store.get("wz-coach", "null")); } catch (e) { coach = null; }
+  bubbles = {}; tip = null; showResults.done = G.phase === "gameOver";
+  closeOverlay();
+  render();
+  schedule();
+}
+
+// ------------------------------------------------------------------ Menü
+function bindMenu() {
+  const menu = $("#menu");
+  $("#menu-toggle").onclick = (e) => { e.stopPropagation(); menu.classList.toggle("open"); };
+  document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.classList.remove("open"); });
+  const segs = document.querySelectorAll("#m-speed button");
+  const updSpeed = () => segs.forEach((b) => b.classList.toggle("on", +b.dataset.s === speed));
+  segs.forEach((b) => (b.onclick = () => { speed = +b.dataset.s; store.set("wz-speed", speed); updSpeed(); }));
+  updSpeed();
+  const updSound = () => { $("#m-sound").textContent = Snd.on ? "🔊 Ton an" : "🔇 Ton aus"; };
+  $("#m-sound").onclick = () => { Snd.on = !Snd.on; store.set("wz-sound", Snd.on ? "1" : "0"); updSound(); };
+  updSound();
+  $("#m-block").onclick = () => { menu.classList.remove("open"); showBlock(); };
+  $("#block-btn").onclick = () => showBlock();
+  $("#m-rules").onclick = () => { menu.classList.remove("open"); showRules(); };
+  $("#m-log").onclick = () => { menu.classList.remove("open"); $("#log").classList.add("open"); renderLog(); };
+  $("#log-close").onclick = () => $("#log").classList.remove("open");
+  $("#m-new").onclick = () => { menu.classList.remove("open"); if (!G || G.phase === "gameOver" || confirm("Laufendes Spiel abbrechen und neu starten?")) showStart(); };
+  document.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return;
+    if (e.key === "Escape") {
+      if ($("#overlay").classList.contains("show") && !document.querySelector(".panel.start") && !document.querySelector(".panel.rres")) closeOverlay();
+      $("#log").classList.remove("open");
+      return;
+    }
+    if (!G || $("#overlay").classList.contains("show")) return;
+    if (e.key === "b" || e.key === "B") showBlock();
+    if (e.key === "d" || e.key === "D") showDeck();
+    if (G.phase === "bid" && G.toAct === 0 && /^[0-9]$/.test(e.key)) {
+      const n = +e.key;
+      if (W.legalBids(G).includes(n)) humanAct({ type: "bid", n });
+    }
+  });
+}
+
+// Blitzfarbe je Zauberer: Menschen Sturmblau, Elfen Violett, Zwerge Gold, Riesen Sturmblau
+const ZAP = ["storm", "magic", "gold", "storm"];
+
+// Zauberer-Karten glimmen: ab und zu steigt ein Funke auf
+setInterval(() => {
+  if (FAST || document.hidden || !G) return;
+  document.querySelectorAll("#hand .wc.z, #trick .wc.z, #trump-card .wc.z").forEach((c) => {
+    if (Math.random() < 0.3) FX.ember(c, Math.random() < 0.6 ? "storm" : "magic");
+  });
+  // Hellsehen: Visionen und die eigene, unbekannte Karte dampfen violett
+  document.querySelectorAll(".seen .wc.vision, #hand .hc.mystery .wc").forEach((c) => {
+    if (Math.random() < 0.22) FX.ember(c, "magic");
+  });
+}, 160);
+
+// Effekte für die 13 jedes Volks: Menschen Lichtsäule, Elfen Blätter, Zwerge Schmiedefunken, Riesen Steine
+const SUIT_FX = [(e) => FX.beam(e), (e) => FX.leaves(e), (e) => FX.forge(e), (e) => FX.rocks(e)];
+
+/** Effekt-Galerie: jeden Effekt einzeln am Tisch auslösen */
+const FX_LIST = [
+  ["⚡ Zauberer wird gespielt", 52, (e) => { FX.wizardStrike(e, "storm"); Snd.play("wizard"); }],
+  ["👑 Zauberer holt den Stich", 53, (e) => { FX.wizardWin(e); Snd.play("wizard"); }],
+  ["🃏 Narr wird gespielt", 56, (e) => { FX.jester(e); Snd.play("jester"); }],
+  ["🪙 Ansage getroffen", 6, (e) => { FX.coins(e, 34); Snd.play("good"); }],
+  ["💨 Ansage daneben", 6, (e) => { FX.smoke(e, 34); Snd.play("bad"); }],
+  ["🌀 Neue Runde (Portal)", -1, (e) => { FX.portal(e); Snd.play("deal"); }],
+  ["✨ Menschen-13 (Licht)", 12, (e) => FX.beam(e)],
+  ["🍃 Elfen-13 (Blätter)", 25, (e) => FX.leaves(e)],
+  ["🔥 Zwergen-13 (Funken)", 38, (e) => FX.forge(e)],
+  ["🪨 Riesen-13 (Steine)", 51, (e) => FX.rocks(e)],
+  ["🎆 Sieg (Feuerwerk)", null, () => { FX.fireworks(7); Snd.play("fanfare"); }],
+  ["⭐ Stich gewonnen", 9, (e) => FX.puff(e, "gold", 34)],
+  ["💨 Stich fliegt weg (Windspur)", 30, (e) => {
+    const r = $("#plaque").getBoundingClientRect();
+    flyOut(e, { left: r.left, top: r.top, width: 36 * stageScale, height: 54 * stageScale }, { dur: 520 });
+    FX.windTrail([e], 600, "gold");
+  }],
+];
+/** Testszenen: starten ein neues Spiel genau in einer bestimmten Lage */
+function startScene(find) {
+  clearTimeout(botTimer);
+  const n = cfg ? cfg.n : startOpts.n;
+  cfg = cfg || { name: startOpts.name, n, level: startOpts.level, opts: { pm1: startOpts.pm1, hellsehen: startOpts.hellsehen, verdeckt: startOpts.verdeckt, geheim: startOpts.geheim, zfrei: startOpts.zfrei } };
+  const names = [cfg.name, ...OPP_NAMES.slice(0, n - 1)];
+  let g = null;
+  for (let i = 0; i < 20000 && !g; i++) g = find(names, cfg.opts);
+  if (!g) { toast("Szene ließ sich nicht erzeugen – nochmal versuchen."); return; }
+  G = g;
+  coach = null;   // Test-Szene: kein Rückblick
+  bubbles = {}; showResults.done = false;
+  closeOverlay();
+  startReveal();
+  save();
+  render();
+  dealSoon();
+  schedule();
+}
+/** Spiel bis Runde r vorspulen (ohne zu spielen) */
+function atRound(names, opts, r, firstDealer) {
+  const g = W.newGame({ names, opts, firstDealer });
+  while (g.round < r) { g.phase = "roundDone"; W.act(g, { type: "next" }); }
+  return g;
+}
+const SCENES = [
+  ["🧙 Du bist Geber, Zauberer aufgedeckt", () => startScene((names, opts) => {
+    const n = names.length, r = 3;
+    const g = atRound(names, opts, r, (n - (r - 1) % n) % n);   // so gewählt, dass du in Runde 3 gibst
+    return g.phase === "trump" && g.dealer === 0 ? g : null;
+  })],
+  ["🃏 Narr aufgedeckt (kein Trumpf)", () => startScene((names, opts) => {
+    const g = atRound(names, opts, 4, Math.floor(Math.random() * names.length));
+    return g.trumpCard !== null && W.isN(g.trumpCard) ? g : null;
+  })],
+  ["🔮 Hellsehen (Runde 1)", () => startScene((names, opts) => W.newGame({ names, opts: { ...opts, hellsehen: true } }))],
+  ["🏁 Letzte Runde", () => startScene((names, opts) => atRound(names, opts, 60 / names.length, Math.floor(Math.random() * names.length)))],
+];
+
+function fxGallery() {
+  const g = $("#fxgal");
+  if (g.classList.contains("show")) { g.classList.remove("show"); return; }
+  g.innerHTML = `<div class="fxh"><b>✨ Effekte</b><button class="round small" id="fxg-close">✕</button></div>
+    <div class="fxl">${FX_LIST.map((f, i) => `<button class="btn small" data-fx="${i}">${f[0]}</button>`).join("")}</div>
+    <div class="fxh sub"><b>🛠 Szenen zum Testen</b></div>
+    <div class="fxl">${SCENES.map((sc, i) => `<button class="btn small dev" data-scene="${i}">${sc[0]}</button>`).join("")}</div>`;
+  g.classList.add("show");
+  $("#fxg-close").onclick = () => { g.classList.remove("show"); if (G) renderTrick(); else $("#trick").innerHTML = ""; };
+  g.querySelectorAll("[data-scene]").forEach((b) => (b.onclick = () => { g.classList.remove("show"); SCENES[+b.dataset.scene][1](); }));
+  g.querySelectorAll("[data-fx]").forEach((b) => (b.onclick = () => {
+    const [, c, run] = FX_LIST[+b.dataset.fx];
+    $("#trick").querySelectorAll(".fxdemo").forEach((x) => x.remove());
+    if (c === null) return run();
+    const t = L.trick;
+    const d = el("div", "tc fxdemo", cardHTML(c));
+    d.style.cssText = `left:${t.x}px;top:${t.y}px;--rot:-3deg;z-index:30`;
+    $("#trick").appendChild(d);
+    d.querySelector(".wc").animate([{ transform: "translateY(-200px) scale(1.3)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 280, easing: "cubic-bezier(.3,.7,.2,1)" });
+    setTimeout(() => run(d.querySelector(".wc")), 260);
+  }));
+}
+
+bindMenu();
+// trainierte KI laden (falls exportiert), dann Startmenü neu zeichnen (Stufe „Schwer“)
+NN.load().then(() => { if (NN.ready && !G && document.querySelector(".panel.start")) showStart(); });
+FX.init($("#stage"));
+StartBG.init();
+BG.init($("#stage"));
+
+// Pixel-Art und Röhren-Effekt
+let pixSize = store.get("wz-pix3", "fein");
+const updPix = () => document.querySelectorAll("#m-pix button").forEach((b) => b.classList.toggle("on", b.dataset.p === pixSize));
+document.querySelectorAll("#m-pix button").forEach((b) => (b.onclick = () => {
+  pixSize = b.dataset.p; store.set("wz-pix3", pixSize); updPix();
+  PixelArt.build(pixSize).then(() => (G ? render() : showStart()));
+}));
+updPix();
+PixelArt.build(pixSize).then(() => { if (G) render(); else if (document.querySelector(".panel.start")) showStart(); });
+let crtOn = store.get("wz-crt", "1") === "1";
+const updCrt = () => { document.body.classList.toggle("no-crt", !crtOn); $("#m-crt").textContent = crtOn ? "📺 Röhren-Effekt an" : "📺 Röhren-Effekt aus"; };
+$("#m-crt").onclick = () => { crtOn = !crtOn; store.set("wz-crt", crtOn ? "1" : "0"); updCrt(); };
+updCrt();
+
+
+fit();
+showStart();
+// Sobald bekannt ist, welche Kartenbilder es gibt, neu zeichnen
+Cards.ready.then(() => { if (G) render(); else if (document.querySelector(".panel.start")) showStart(); });
+
+

@@ -1,0 +1,31 @@
+{
+ "layers": [
+  {
+   "name": "body.0",
+   "out": 512,
+   "in": 290
+  },
+  {
+   "name": "body.2",
+   "out": 512,
+   "in": 512
+  },
+  {
+   "name": "body.4",
+   "out": 512,
+   "in": 512
+  },
+  {
+   "name": "pi",
+   "out": 85,
+   "in": 512
+  },
+  {
+   "name": "v",
+   "out": 1,
+   "in": 512
+  }
+ ],
+ "iter": 1400,
+ "source": "best.pt"
+}

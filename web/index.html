@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#07060d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Wizard">
+<title>Wizard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&family=Press+Start+2P&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage">
+  <div id="seats"></div>
+
+  <div id="deck-area">
+    <div id="deck"></div>
+    <div id="trump-card"></div>
+    <div id="trump-lbl"></div>
+  </div>
+  <div id="bidboard"></div>
+  <div id="trick"></div>
+
+  <div id="dock">
+    <div id="me-plate"></div>
+    <div id="actions"></div>
+    <div id="hand"></div>
+    <div id="plaque"></div>
+    <button id="deckbtn" title="Kartendeck ansehen (D)"></button>
+  </div>
+  <div id="fxgal"></div>
+  <div id="toasts"></div>
+  <div id="crt"></div>
+
+  <div id="top-buttons">
+    <button id="block-btn" class="round" title="Block der Wahrheit (B)">📜 Block</button>
+    <button id="menu-toggle" class="round" title="Einstellungen">⚙️</button>
+    <div id="menu" class="paper">
+      <div class="m-lbl">Tempo der Gegner</div>
+      <div class="seg" id="m-speed"><button data-s="0">🐢 Langsam</button><button data-s="1">🐇 Normal</button><button data-s="2">⚡ Schnell</button></div>
+      <div class="m-lbl">Pixelgröße der Bilder</div>
+      <div class="seg" id="m-pix"><button data-p="fein">Fein</button><button data-p="mittel">Mittel</button><button data-p="grob">Grob</button></div>
+      <button class="m-item" id="m-crt">📺 Röhren-Effekt an</button>
+      <button class="m-item" id="m-block">📜 Block der Wahrheit</button>
+      <button class="m-item" id="m-log">🕮 Spielverlauf</button>
+      <button class="m-item" id="m-rules">📖 Regeln</button>
+      <button class="m-item" id="m-sound">🔊 Ton an</button>
+      <button class="m-item danger" id="m-new">🔄 Neues Spiel</button>
+    </div>
+  </div>
+  <aside id="log">
+    <header><h3>Spielverlauf</h3><button id="log-close" class="round small" title="Schließen (Esc)">✕</button></header>
+    <ol id="log-list"></ol>
+  </aside>
+</div>
+
+<div id="banner-wrap"><div id="banner"></div></div>
+<div id="overlay"></div>
+
+<script src="js/engine.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/nn.js"></script>
+<script src="js/coach.js"></script>
+<script src="js/cards.js"></script>
+<script src="js/pixelart.js"></script>
+<script src="js/bg.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/logo.js"></script>
+<script src="js/startbg.js"></script>
+<script src="js/portal.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
