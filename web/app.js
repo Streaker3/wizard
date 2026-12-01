@@ -136,20 +136,29 @@ function safeArea() {
   return { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
 }
 
+// Grundpositionen der Handy-Gegner (ohne Rand-Abstände); fit() rechnet daraus die aktuellen Plätze
+const PHONE_SEATS = JSON.parse(JSON.stringify(LAYOUT.phone.seats)), PHONE_DECK = JSON.parse(JSON.stringify(LAYOUT.phone.deckAside));
+/** Handy quer: Plätze für eine Bühne der Breite W (Mitte und rechter Rand wandern mit), plus sichere Ränder */
+function plandSeats(W, sa) {
+  const c = W / 2, L0 = 70 + sa.l, R0 = W - 70 - sa.r;
+  return {
+    2: [[L0, 80], [R0, 80]],
+    3: [[L0, 80], [c, 6 + sa.t], [R0, 80]],
+    4: [[L0, 80], [c - 85, 6 + sa.t], [c + 85, 6 + sa.t], [R0, 80]],
+    5: [[L0, 80], [c - 145, 6 + sa.t], [c, 6 + sa.t], [c + 145, 6 + sa.t], [R0, 80]],
+  };
+}
+
 function fit() {
-  // Spielfeld nur im sicheren Bereich – der Hintergrund läuft trotzdem bis in die Ecken
-  const sa = safeArea();
-  const w = innerWidth - sa.l - sa.r, h = innerHeight - sa.t - sa.b;
+  const sa0 = safeArea();
+  const vw = innerWidth, vh = innerHeight;
+  // Hochkant/quer wird am sicheren Bereich entschieden
+  const w = vw - sa0.l - sa0.r, h = vh - sa0.t - sa0.b;
   const port = h > w * 1.15;
   const phone = port && w < 700;
   const pland = !port && h < 560;           // Handy quer (oder sehr flaches Fenster)
   const nl = phone ? LAYOUT.phone : pland ? LAYOUT.pland : port ? LAYOUT.port : LAYOUT.land;
   const st = $("#stage");
-  if (phone || pland) {
-    const lay = phone ? LAYOUT.phone : LAYOUT.pland;
-    const nh = phone ? Math.round(Math.min(1000, Math.max(760, (lay.w * h) / w))) : Math.round(Math.min(520, Math.max(380, (lay.w * h) / w)));
-    if (nh !== lay.h || st.style.height !== `${nh}px`) { lay.h = nh; st.style.height = `${nh}px`; }
-  } else st.style.height = "";
   if (nl !== L) {
     L = nl;
     st.classList.toggle("port", port && !phone);
@@ -158,14 +167,50 @@ function fit() {
     // Handy: Rundeninfo nach oben links, Deck-Knopf zu den Knöpfen oben rechts
     if (phone || pland) { st.appendChild($("#plaque")); $("#top-buttons").prepend($("#deckbtn")); }
     else { $("#dock").appendChild($("#plaque")); $("#dock").appendChild($("#deckbtn")); }
-    if (G) render();
   }
-  stageScale = Math.min(w / L.w, h / L.h);
+  let left, top;
+  if (phone || pland) {
+    // Handy: Bühne füllt den ganzen Bildschirm (keine leeren Ränder); nur die Bedienelemente halten Abstand
+    // zu Notch, Kamera-Insel und Home-Balken (--sa-* in Bühnen-Pixeln)
+    let W, H;
+    if (phone) {
+      W = 430; stageScale = vw / W; H = Math.round(vh / stageScale);
+      if (H < 700) { H = 700; stageScale = vh / H; W = Math.round(vw / stageScale); }
+    } else {
+      H = Math.round(Math.min(520, Math.max(380, vh))); stageScale = vh / H; W = Math.round(Math.max(700, vw / stageScale));
+    }
+    const sa = { t: sa0.t / stageScale, r: sa0.r / stageScale, b: sa0.b / stageScale, l: sa0.l / stageScale };
+    L.w = W; L.h = H; L.sa = sa;
+    st.style.width = `${W}px`; st.style.height = `${H}px`;
+    ["t", "r", "b", "l"].forEach((k) => st.style.setProperty(`--sa-${k}`, `${sa[k].toFixed(1)}px`));
+    st.style.setProperty("--stage-h", `${H}px`);
+    if (phone) {
+      // Gegner und Ansage-Tafel rutschen um den oberen Rand nach unten
+      for (const n in PHONE_SEATS) L.seats[n] = PHONE_SEATS[n].map(([x, y]) => [x, y + sa.t]);
+      L.bidboard = [215, 300 + sa.t];
+      for (const n in PHONE_DECK) L.deckAside[n] = [PHONE_DECK[n][0], PHONE_DECK[n][1] + sa.t, PHONE_DECK[n][2]];
+    } else {
+      L.seats = plandSeats(W, sa);
+      L.trick = { ...L.trick, x: W / 2 };
+      L.deck = { center: [W / 2, 165, 0.9], aside: [178 + sa.l, 172, 0.8] };
+      // Ansage-Tafel genau in die Lücke zwischen Trumpfkarte (links) und Hilde (rechts)
+      const le = 178 + sa.l + 36, re = W - 138 - sa.r - 6;
+      L.bidboard = [(le + re) / 2, 62 + sa.t];
+      st.style.setProperty("--bbw", `${Math.round(Math.min(430, re - le))}px`);
+      L.trumpPick = [W / 2, 120];
+    }
+    left = vw / 2; top = vh / 2;
+  } else {
+    st.style.width = ""; st.style.height = "";
+    stageScale = Math.min(w / L.w, h / L.h);
+    left = sa0.l + w / 2; top = sa0.t + h / 2;
+  }
+  if (G) render();
   if (window.FX) FX.resize();
   if (window.BG) BG.resize();
-  $("#stage").style.left = `${sa.l + w / 2}px`;
-  $("#stage").style.top = `${sa.t + h / 2}px`;
-  $("#stage").style.transform = `translate(-50%, -50%) scale(${stageScale})`;
+  st.style.left = `${left}px`;
+  st.style.top = `${top}px`;
+  st.style.transform = `translate(-50%, -50%) scale(${stageScale})`;
   $("#banner-wrap").style.transform = `translate(-50%, -50%) scale(${Math.min(1, stageScale * 1.15)})`;
 }
 window.addEventListener("resize", fit);
@@ -464,7 +509,7 @@ function bidRows(count) {
   const all = [...Array(count).keys()];
   // Handy: gleichmäßige Reihen, die in die Tafel passen (hochkant 7, quer 10 pro Reihe)
   if (L.name === "phone" || L.name === "pland") {
-    const per = L.name === "phone" ? 7 : 10, n = Math.ceil(count / per), size = Math.ceil(count / n);
+    const per = L.name === "phone" ? 7 : 8, n = Math.ceil(count / per), size = Math.ceil(count / n);
     return Array.from({ length: n }, (_, i) => all.slice(i * size, (i + 1) * size));
   }
   if (count <= 8) return [all];
@@ -829,59 +874,44 @@ function bindHandTouch() {
   if (box.dataset.touch) return;
   box.dataset.touch = "1";
   document.body.classList.add("touch");
-  let sx = 0, sy = 0, startC = null, sliding = false, cur = null, armed = false;
-  // Spielen-Hinweis (Pfeil + Schrift) – liegt in der Hand, damit er mitskaliert
-  const hint = document.createElement("div");
-  hint.className = "playhint";
-  hint.innerHTML = `${PLAY_ARROW}<b>SPIELEN</b>`;
-  const ARM = 34;   // so weit über die Oberkante der Hand wischen, um scharf zu schalten (großzügig: alles darüber zählt)
-  const arm = (on) => {
+  // Daumen-Vorschau: liegt frei über allem (nicht mitskaliert), Karte steht über dem Daumen
+  const peek = document.createElement("div");
+  peek.id = "peek";
+  peek.innerHTML = `<div class="pk-hint">${PLAY_ARROW}<b>SPIELEN</b></div><div class="pk-card"></div>`;
+  document.body.appendChild(peek);
+  const STEP = 26;   // so viele Pixel seitlich = eine Karte weiter
+  const ARM = 64;    // so weit nach oben ziehen (etwa bis zur Karte) = scharf
+  let sx = 0, sy = 0, t0 = 0, list = [], i0 = -1, idx = -1, moved = false, armed = false, pw = 130;
+  const cardAt = (x, y) => { const e = document.elementFromPoint(x, y); return e && e.closest("#hand .hc"); };
+  const place = (x) => {
+    const vw = innerWidth;
+    peek.style.left = `${Math.min(vw - pw / 2 - 8, Math.max(pw / 2 + 8, x))}px`;
+  };
+  const setCard = (k) => {
+    idx = k;
+    list.forEach((hc, j) => hc.classList.toggle("peeked", j === k));
+    const c = +list[k].dataset.c;
+    peek.querySelector(".pk-card").innerHTML = cardHTML(c);
+    peek.dataset.c = c;
+    const lg = myLegal();
+    peek.classList.toggle("no", !!lg && !lg.includes(c));
+  };
+  const setArmed = (on) => {
     if (on === armed) return;
     armed = on;
-    box.classList.toggle("armed", on);
-    if (cur) cur.classList.toggle("armed", on);
-    if (on && cur) {
-      box.appendChild(hint);
-      hint.style.left = `${Math.min(box.clientWidth - 62, Math.max(62, cur.offsetLeft + cur.offsetWidth / 2))}px`;
-      hint.style.top = `${cur.offsetTop}px`;
-      const lg = myLegal(), c = +cur.dataset.c, bad = !!lg && !lg.includes(c);
-      hint.classList.toggle("pre", !lg);
-      hint.classList.toggle("bad", bad);
-      hint.querySelector("b").textContent = bad ? "BEDIENEN!" : lg ? "SPIELEN" : "VORMERKEN";
+    peek.classList.toggle("armed", on);
+    if (on) {
+      const lg = myLegal(), c = +peek.dataset.c, bad = !!lg && !lg.includes(c);
+      peek.classList.toggle("pre", !lg);
+      peek.classList.toggle("bad", bad);
+      peek.querySelector(".pk-hint b").textContent = bad ? "BEDIENEN!" : lg ? "SPIELEN" : "VORMERKEN";
       if (navigator.vibrate) navigator.vibrate(10);
-    } else hint.remove();
+    }
   };
-  const cardAt = (x, y) => { const e = document.elementFromPoint(x, y); const hc = e && e.closest("#hand .hc"); return hc; };
-  const vars = (hc, x, y) => {
-    const wc = hc.querySelector(".wc");
-    if (!wc) return;
-    const r = wc.getBoundingClientRect();
-    const fx = Math.min(1, Math.max(0, (x - r.left) / r.width)), fy = Math.min(1, Math.max(0, (y - r.top) / r.height));
-    wc.style.setProperty("--ry", `${(fx - 0.5) * 22}deg`);
-    wc.style.setProperty("--rx", `${(0.5 - fy) * 18}deg`);
-    wc.style.setProperty("--mx", `${fx * 100}%`);
-    wc.style.setProperty("--my", `${fy * 100}%`);
-    wc.style.setProperty("--fx", fx.toFixed(3));
-    wc.style.setProperty("--fy", fy.toFixed(3));
-  };
-  const clear = () => {
-    if (!cur) return;
-    cur.classList.remove("th");
-    cur.style.transformOrigin = "";
-    const wc = cur.querySelector(".wc");
-    if (wc) { ["--rx", "--ry"].forEach((v) => wc.style.setProperty(v, "0deg")); ["--fx", "--fy"].forEach((v) => wc.style.setProperty(v, ".5")); }
-    cur = null;
-  };
-  // Randkarten wachsen zur Mitte hin, damit sie vergrößert nicht über den Bildschirmrand ragen
-  const origin = (hc) => {
-    const bw = box.clientWidth, l = hc.offsetLeft, w = hc.offsetWidth;
-    hc.style.transformOrigin = l < w * 0.6 ? "left bottom" : l + w > bw - w * 0.6 ? "right bottom" : "center bottom";
-  };
-  const show = (x, y) => {
-    // knapp über den Karten weiterwischen geht auch (Finger verdeckt sonst die Karte)
-    const hc = cardAt(x, y) || cardAt(x, y + 40);
-    if (hc !== cur) { clear(); if (hc) { cur = hc; origin(hc); hc.classList.add("th"); } }
-    if (cur) vars(cur, x, y);
+  const hide = () => {
+    setArmed(false);
+    peek.classList.remove("show", "armed", "pre", "bad", "no");
+    list.forEach((hc) => hc.classList.remove("peeked"));
   };
   const finish = () => {
     handTouch.down = false;
@@ -889,34 +919,50 @@ function bindHandTouch() {
   };
   box.addEventListener("touchstart", (e) => {
     if (e.touches.length !== 1) return;
-    handTouch.down = true;
-    sx = e.touches[0].clientX; sy = e.touches[0].clientY; sliding = false;
+    const p = e.touches[0];
+    sx = p.clientX; sy = p.clientY; t0 = Date.now(); moved = false; armed = false;
+    list = [...box.querySelectorAll(".hc:not(.mystery)")];
     const hc = cardAt(sx, sy);
-    startC = hc ? +hc.dataset.c : null;
+    i0 = hc ? list.indexOf(hc) : -1;
+    if (i0 < 0) return;
+    handTouch.down = true;
+    // Größe: so groß wie möglich, die Karte muss über den Daumen passen
+    pw = Math.round(Math.max(88, Math.min(150, (sy - 44 - 70) / 1.5)));
+    peek.style.setProperty("--pw", `${pw}px`);
+    peek.style.top = `${sy - 40 - pw * 1.5}px`;
+    place(sx);
+    setCard(i0);
+    peek.classList.add("show");
   }, { passive: true });
   box.addEventListener("touchmove", (e) => {
+    if (i0 < 0) return;
     const p = e.touches[0];
-    if (!sliding && Math.hypot(p.clientX - sx, p.clientY - sy) > 10) { sliding = true; box.classList.add("sliding"); }
-    if (!sliding) return;
+    const dx = p.clientX - sx, dy = sy - p.clientY;
+    if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
     if (e.cancelable) e.preventDefault();
-    const top = box.getBoundingClientRect().top;
-    if (!armed && cur && p.clientY < top - ARM) { arm(true); return; }          // nach oben gewischt: scharf
-    if (armed && p.clientY > top - ARM / 2) arm(false);                          // zurück zur Hand: weiter suchen
-    if (!armed) show(p.clientX, p.clientY);
+    if (!armed && dy > ARM) { setArmed(true); return; }
+    if (armed && dy < ARM * 0.6) setArmed(false);
+    if (armed) return;
+    // seitlich: Karte für Karte weiterblättern (auch durch die untere Reihe)
+    const k = Math.max(0, Math.min(list.length - 1, i0 + Math.round(dx / STEP)));
+    if (k !== idx) { setCard(k); Snd.play("tick"); }
+    place(p.clientX);
+    const wc = peek.querySelector(".wc");
+    if (wc) wc.style.setProperty("--ry", `${((dx / STEP) - Math.round(dx / STEP)) * 24}deg`);
   }, { passive: false });
   box.addEventListener("touchend", (e) => {
     if (e.cancelable) e.preventDefault();   // kein künstlicher Klick hinterher
-    if (sliding) {
-      const c = armed && cur ? +cur.dataset.c : null;
-      arm(false);
-      sliding = false; clear(); box.classList.remove("sliding"); handTouch.suppress = Date.now() + 400;
-      if (c !== null) { handTouch.down = false; swipePlay(c); }   // losgelassen über der Hand: spielen
-    }
-    else if (startC !== null && !Number.isNaN(startC)) tapCard(startC);
-    startC = null;
+    if (i0 < 0) { finish(); return; }
+    const c = +peek.dataset.c, wasArmed = armed, tap = !moved && Date.now() - t0 < 350;
+    const startC = list[i0] ? +list[i0].dataset.c : null;
+    hide();
+    i0 = -1;
+    handTouch.down = false;
+    if (wasArmed) swipePlay(c);
+    else if (tap && startC !== null) tapCard(startC);
     finish();
   }, { passive: false });
-  box.addEventListener("touchcancel", () => { arm(false); sliding = false; clear(); box.classList.remove("sliding"); startC = null; finish(); });
+  box.addEventListener("touchcancel", () => { hide(); i0 = -1; finish(); });
 }
 
 function togglePremove(c, msg = true) {

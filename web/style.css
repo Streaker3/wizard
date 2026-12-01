@@ -1940,3 +1940,82 @@ body.touch #hand .hc:hover:not(.sel):not(.th) { transform: none; }
 .playhint.bad b { color: #ffb3a8; border-color: #d2523e; text-shadow: 2px 2px 0 #5c1a1f; }
 #hand .hc.armed.no::before { background: radial-gradient(ellipse at center, rgba(210,82,62,.6), transparent 70%); }
 #hand .hc.armed.no .wc { box-shadow: 0 0 0 3px #d2523e, 0 0 0 6px #0b0a12 !important; }
+
+/* ---- Handy: Bühne füllt den ganzen Bildschirm; Bedienelemente halten Abstand zu Notch/Kamera/Home-Balken */
+#stage.phone:not(.pland) #plaque { top: calc(16px + var(--sa-t, 0px)); left: calc(8px + var(--sa-l, 0px)); }
+#stage.phone:not(.pland) #top-buttons { top: calc(16px + var(--sa-t, 0px)); right: calc(8px + var(--sa-r, 0px)); }
+#stage.phone.pland #plaque { top: calc(8px + var(--sa-t, 0px)); left: calc(8px + var(--sa-l, 0px)); }
+#stage.phone.pland #top-buttons { top: calc(8px + var(--sa-t, 0px)); right: calc(8px + var(--sa-r, 0px)); }
+#stage.phone #dock { padding-left: calc(8px + var(--sa-l, 0px)); padding-right: calc(8px + var(--sa-r, 0px)); padding-bottom: calc(10px + var(--sa-b, 0px)); }
+#stage.phone.pland #dock { padding-bottom: calc(8px + var(--sa-b, 0px)); }
+#stage.phone #menu { max-height: calc(var(--stage-h, 800px) - var(--sa-t, 0px) - var(--sa-b, 0px) - 90px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+#stage.phone.pland #toasts { top: calc(84px + var(--sa-t, 0px)); }
+#stage.phone:not(.pland) #toasts { top: calc(124px + var(--sa-t, 0px)); }
+
+/* ---- Daumen-Vorschau: große Karte über dem Daumen; nach oben ziehen = scharf (Pfeil + SPIELEN) */
+#peek { position: fixed; left: 50%; top: 0; z-index: 3000; pointer-events: none; display: none; transform: translateX(-50%); }
+#peek.show { display: block; animation: pkin .12s steps(3); }
+@keyframes pkin { from { opacity: 0; transform: translate(-50%, 14px) scale(.9); } }
+#peek .pk-card { position: relative; transition: transform .12s; }
+#peek .pk-card .wc { --w: var(--pw, 130px); box-shadow: 0 0 0 3px #f4ead2, 0 10px 0 rgba(7,6,13,.75), 0 18px 30px rgba(0,0,0,.6);
+  transform: perspective(520px) rotateY(var(--ry, 0deg)); transition: transform .08s; animation: none; }
+#peek.no .pk-card .wc { filter: brightness(.55) saturate(.6); box-shadow: 0 0 0 3px #7a6f80, 0 10px 0 rgba(7,6,13,.75) !important; }
+#peek .pk-hint { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 6px; }
+#peek.armed .pk-hint { display: flex; animation: phin2 .15s steps(3); }
+@keyframes phin2 { from { opacity: 0; transform: translate(-50%, 12px); } }
+#peek .pk-hint .pa { width: 30px; height: 56px; shape-rendering: crispEdges; filter: drop-shadow(2px 2px 0 #0b0a12); }
+#peek .pk-hint .pa rect { fill: #e8b33a; opacity: .22; animation: wave .9s steps(1) infinite; }
+#peek .pk-hint .pa .w3 { animation-delay: 0s; } #peek .pk-hint .pa .w2 { animation-delay: .15s; } #peek .pk-hint .pa .w1 { animation-delay: .3s; }
+#peek .pk-hint b { font: 400 12px/1 "Press Start 2P", monospace; color: #ffe08a; text-shadow: 2px 2px 0 #6e4a12; letter-spacing: .06em; white-space: nowrap;
+  background: rgba(11,10,18,.9); padding: 6px 8px; border: 2px solid #e8b33a; border-radius: 4px; }
+#peek.armed .pk-card { transform: translateY(-10px) scale(1.06); }
+#peek.armed .pk-card::before { content: ""; position: absolute; inset: -18px; z-index: -1; border-radius: 16px;
+  background: radial-gradient(ellipse at center, rgba(255,224,138,.9), rgba(232,179,58,.35) 45%, transparent 70%); animation: armglow .5s steps(2) infinite; }
+#peek.armed .pk-card .wc { box-shadow: 0 0 0 3px #ffe08a, 0 0 0 6px #0b0a12, 0 0 0 8px #e8b33a !important; filter: none; }
+#peek.pre .pk-hint .pa rect { fill: #b3a6ea; animation-name: wavepre; }
+#peek.pre .pk-hint b { color: #e8e0ff; border-color: #7d6fc6; text-shadow: 2px 2px 0 #3e3473; }
+#peek.bad .pk-hint .pa { display: none; }
+#peek.bad .pk-hint b { color: #ffb3a8; border-color: #d2523e; text-shadow: 2px 2px 0 #5c1a1f; }
+#peek.bad .pk-card::before { background: radial-gradient(ellipse at center, rgba(210,82,62,.6), transparent 70%); }
+#peek.bad .pk-card .wc { box-shadow: 0 0 0 3px #d2523e, 0 0 0 6px #0b0a12 !important; filter: brightness(.7); }
+/* die Karte in der Hand, die gerade groß gezeigt wird */
+#hand .hc.peeked { transform: translateY(-10px); z-index: 260 !important; }
+#hand .hc.peeked .wc { box-shadow: 0 0 0 3px #f4ead2, 0 .35em 0 rgba(7,6,13,.75) !important; filter: none !important; }
+@media (prefers-reduced-motion: reduce) { #peek .pk-hint .pa rect, #peek.armed .pk-card::before { animation: none; opacity: 1; } }
+
+/* ---- Handy quer: Ansage-Tafel schmaler, der Trumpf links daneben bleibt sichtbar */
+#stage.phone.pland #bidboard, #stage.phone.pland #bidboard.pick { width: 430px; max-width: 430px; }
+#stage.phone.pland .bchips { gap: 5px; }
+#stage.phone.pland .bchip { min-width: 0; flex: 1 1 0; padding: 4px 4px; gap: 5px; }
+#stage.phone.pland .bchip .bn { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- Startbildschirm auf dem Handy hochkant: groß und gut antippbar */
+@media (max-width: 600px) and (orientation: portrait) {
+  #overlay:has(.panel.start) { padding: calc(24px + env(safe-area-inset-top)) 10px calc(16px + env(safe-area-inset-bottom)); }
+  .panel.start, .panel.start.sv-a { width: calc(100vw - 20px); max-width: 480px; padding: 16px 16px 18px; }
+  .panel.start .logo-cards { height: 120px; margin-top: -40px; }
+  .panel.start .logo-cards .wc { --w: 86px; }
+  .panel.start canvas.logo, .panel.start.sv-a canvas.logo { max-width: 100%; width: 100%; }
+  .panel.start .sub { font-size: 15px; margin-bottom: 12px; }
+  .panel.start .bigbtn.alt { font-size: 18px; padding: 12px; min-height: 50px; }
+  .panel.start label { grid-template-columns: 96px 1fr; margin: 10px 0; font-size: 17px; }
+  .panel.start input[type=text] { font-size: 18px; min-height: 46px; }
+  .panel.start .seg button { font-size: 17px; min-height: 46px; padding: 8px 4px; }
+  .panel.start details summary, .panel.start .st-more { font-size: 16px; min-height: 40px; }
+  .panel.start label.chk { font-size: 16px; }
+  .panel.start .bigbtn { font-size: 22px; padding: 14px; min-height: 56px; margin-top: 14px; }
+  .panel.start .fan { font-size: 12px; }
+}
+#peek .pk-hint { bottom: calc(100% + 24px); }
+/* Rundeninfo kompakter, damit auch „14 / 13“ passt */
+#stage.phone #plaque { gap: 8px; padding: 0 8px; }
+#stage.phone #plaque .big { font-size: 20px !important; }
+#stage.phone #plaque .big small { font-size: 13px !important; }
+#stage.phone #plaque .pq-rows .row { font-size: 12px !important; gap: 4px; }
+#stage.phone #plaque .row b { font-size: 14px; }
+#stage.phone.pland #bidboard, #stage.phone.pland #bidboard.pick { width: var(--bbw, 430px); max-width: var(--bbw, 430px); }
+/* Handy quer, wenig Platz (späte Runden): Tafel flach – zwei Reihen Zahlknöpfe, ohne Summen- und Fragezeile */
+#stage.phone.pland #bidboard.tight .bsum, #stage.phone.pland #bidboard.tight .bpick .bq { display: none; }
+#stage.phone.pland #bidboard.tight .btns { gap: 5px; margin-top: 5px; flex-wrap: nowrap; }
+#stage.phone.pland #bidboard.tight .btn.bidn { min-width: 40px; height: 40px; font-size: 18px; padding: 0; }
+#stage.phone.pland #bidboard.tight .bpick { border-top: none; margin-top: 0; padding-top: 0; }
