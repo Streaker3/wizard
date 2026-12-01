@@ -114,8 +114,18 @@ const LAYOUT = {
 let L = LAYOUT.land;
 let stageScale = 1;
 
+/** Sicherer Bereich (iPhone-Notch, Kamera-Insel, Home-Balken): Abstände in px aus env(safe-area-inset-*) */
+function safeArea() {
+  const p = $("#safe-probe");
+  if (!p) return { t: 0, r: 0, b: 0, l: 0 };
+  const cs = getComputedStyle(p);
+  return { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
+}
+
 function fit() {
-  const w = innerWidth, h = innerHeight;
+  // Spielfeld nur im sicheren Bereich – der Hintergrund läuft trotzdem bis in die Ecken
+  const sa = safeArea();
+  const w = innerWidth - sa.l - sa.r, h = innerHeight - sa.t - sa.b;
   const port = h > w * 1.15;
   const phone = port && w < 700;
   const nl = phone ? LAYOUT.phone : port ? LAYOUT.port : LAYOUT.land;
@@ -136,6 +146,8 @@ function fit() {
   stageScale = Math.min(w / L.w, h / L.h);
   if (window.FX) FX.resize();
   if (window.BG) BG.resize();
+  $("#stage").style.left = `${sa.l + w / 2}px`;
+  $("#stage").style.top = `${sa.t + h / 2}px`;
   $("#stage").style.transform = `translate(-50%, -50%) scale(${stageScale})`;
   $("#banner-wrap").style.transform = `translate(-50%, -50%) scale(${Math.min(1, stageScale * 1.15)})`;
 }
