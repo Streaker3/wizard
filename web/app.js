@@ -87,21 +87,21 @@ const LAYOUT = {
     trick: { x: 215, y: 415, rx: 118, ry: 100 },
     trickN: { 5: { x: 215, y: 470, rx: 120, ry: 104 }, 6: { x: 215, y: 470, rx: 120, ry: 104 } },
     deck: { center: [215, 400, 1.15], aside: [64, 218, 0.85] },
-    deckAside: { 3: [64, 218, 0.85], 4: [64, 218, 0.85], 5: [58, 318, 0.7], 6: [58, 318, 0.7] },
-    bidboard: [215, 290],
+    deckAside: { 3: [64, 232, 0.85], 4: [64, 232, 0.85], 5: [58, 328, 0.7], 6: [58, 328, 0.7] },
+    bidboard: [215, 300],
     trumpPick: [215, 480],
     seats: {
-      2: [[108, 60], [322, 60]],
-      3: [[73, 60], [215, 60], [357, 60]],
-      4: [[108, 60], [322, 60], [108, 160], [322, 160]],
-      5: [[73, 60], [215, 60], [357, 60], [108, 160], [322, 160]],
+      2: [[108, 72], [322, 72]],
+      3: [[73, 72], [215, 72], [357, 72]],
+      4: [[108, 72], [322, 72], [108, 172], [322, 172]],
+      5: [[73, 72], [215, 72], [357, 72], [108, 172], [322, 172]],
     },
   },
   // Handy quer: flache Bühne (860 breit), Höhe folgt dem Bildschirm – gleiche Schriftgrößen wie hochkant
   pland: {
     name: "pland", w: 860, h: 423,
-    trick: { x: 430, y: 160, rx: 172, ry: 22 },
-    deck: { center: [430, 165, 0.9], aside: [212, 172, 0.8] },
+    trick: { x: 430, y: 160, rx: 150, ry: 22 },
+    deck: { center: [430, 165, 0.9], aside: [178, 172, 0.8] },
     bidboard: [430, 62],
     trumpPick: [430, 120],
     seats: {
@@ -379,9 +379,9 @@ function renderCenter() {
   pl.innerHTML = `
     <div class="pq-round"><div class="lbl">Runde</div><div class="big">${G.round}<small>/${G.rounds}</small></div>${endBtn}</div>
     <div class="pq-rows">
-      <div class="row"><span>Trumpf</span>${G.phase === "trump" ? `<span class="schip none">wird gewählt</span>` : suitChip(G.trump)}</div>
-      <div class="row"><span>Angesagt</span><span>${tag && !W.bidsHidden(G) ? tag : ""}<b>${W.bidsHidden(G) ? "?" : sum}</b> / ${G.round}</span></div>
-      <div class="row"><span>Stich</span><span><b>${Math.min(G.trickNo, G.round)}</b> / ${G.round}</span></div>
+      <div class="row"><span>Trumpf</span>${!intro.flipped ? `<span class="schip none">…</span>` : G.phase === "trump" ? `<span class="schip none">wird gewählt</span>` : suitChip(G.trump)}</div>
+      <div class="row"><span>Angesagt</span><span>${tag && !W.bidsHidden(G) ? tag : ""}<b>${W.bidsHidden(G) ? "?" : sum}</b> / <b>${G.round}</b></span></div>
+      <div class="row"><span>Stich</span><span><b>${Math.min(G.trickNo, G.round)}</b> / <b>${G.round}</b></span></div>
     </div>`;
   const lb = $("#last-trick");
   if (lb) lb.onclick = showLastTrick;
@@ -555,13 +555,14 @@ function keepAboveDock(el, y) {
   if (y + el.offsetHeight <= lim) return;
   // zu eng: Tafel kompakter (ohne Bilder und Balken) und notfalls über die Gegner-Schilder – sie zeigt ja alle Ansagen
   el.classList.add("tight");
-  const minTop = L.name === "pland" ? 46 : 56;
+  const minTop = L.name === "pland" ? 46 : G && G.n >= 5 ? 262 : 158;   // unter den Gegner-Schildern bleiben
   el.style.top = `${Math.max(minTop, Math.min(y, lim - el.offsetHeight))}px`;
 }
 
 /** Mitte und Radien des Stich-Kreises; auf dem Handy so hoch, dass die eigene Karte über dem eigenen Kasten endet */
 function trickBox() {
-  const t0 = (L.trickN && L.trickN[G.n]) || L.trick;
+  let t0 = (L.trickN && L.trickN[G.n]) || L.trick;
+  if (L.name === "pland" && G.opts.hellsehen && G.round === 1) t0 = { ...t0, rx: 112 };
   if (!onPhone()) return t0;
   const maxY = dockTop() - 12 - trickW() * 0.75 - t0.ry;
   return t0.y > maxY ? { ...t0, y: maxY } : t0;
@@ -647,7 +648,11 @@ function renderSortBar() {
     bar.id = "sortbar";
     $("#dock").appendChild(bar);
   }
-  bar.innerHTML = `<span>Sortieren</span><button class="btn small ${sortMode === "rang" ? "primary" : ""}" data-sort="rang">Rang</button><button class="btn small ${sortMode === "farbe" ? "primary" : ""}" data-sort="farbe">Farbe</button>`;
+  // Handy: „Letzter Stich“ als kleiner Knopf neben dem Sortieren (oben wäre er über den Gegnern)
+  const last = onPhone() && G.lastTrick && G.phase !== "roundDone" && G.phase !== "gameOver" ? `<button class="btn small lastt" title="Letzter Stich">↺</button>` : "";
+  bar.innerHTML = `<span>Sortieren</span>${last}<button class="btn small ${sortMode === "rang" ? "primary" : ""}" data-sort="rang">Rang</button><button class="btn small ${sortMode === "farbe" ? "primary" : ""}" data-sort="farbe">Farbe</button>`;
+  const lt = bar.querySelector(".lastt");
+  if (lt) lt.onclick = showLastTrick;
   bar.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => {
     sortMode = b.dataset.sort;
     store.set("wz-sort", sortMode);
@@ -660,6 +665,7 @@ function renderSortBar() {
 function renderHand() {
   renderSortBar();
   if (TOUCH) bindHandTouch();
+  if (handTouch.down) { handTouch.dirty = true; return; }
   const box = $("#hand");
   const hand = sortedHand(G.hands[0]);
   const hidden = G.opts.hellsehen && G.round === 1 && G.phase !== "play" && G.phase !== "trickDone";
@@ -674,7 +680,8 @@ function renderHand() {
   // Nichts geändert? Dann die Karten stehen lassen – sonst springen sie unter der Maus neu
   // (Hover-Anhebung startet von vorn) und ein Klick kann zwischen Drücken und Loslassen verloren gehen.
   const premovable = !legal && !hidden && (G.phase === "play" || G.phase === "trickDone" || (G.phase === "bid" && G.bids[0] !== null));
-  const key = JSON.stringify([hand, legal, premove, hidden, premovable, intro.flipped, G.trump, W0, tip && tip.card]);
+  if (handSel !== null && !hand.includes(handSel)) handSel = null;
+  const key = JSON.stringify([hand, legal, premove, hidden, premovable, intro.flipped, G.trump, W0, tip && tip.card, handSel]);
   if (box.dataset.key === key && box.children.length) return;
   box.dataset.key = key;
   box.innerHTML = "";
@@ -700,7 +707,7 @@ function renderHand() {
     const ok = legal && legal.includes(c);
     const cls = legal ? (ok ? "ok" : "no") : "";
     const isTrump = !hidden && intro.flipped && G.trump !== null && c < 52 && W.suitOf(c) === G.trump;
-    const d = el("div", `hc ${cls} ${isTrump ? "trump" : ""} ${hidden ? "mystery" : ""} ${premove === c ? "pre" : ""}`, hidden ? cardHTML(null) + `<span class="qm">?</span>` : cardHTML(c));
+    const d = el("div", `hc ${cls} ${isTrump ? "trump" : ""} ${hidden ? "mystery" : ""} ${premove === c ? "pre" : ""} ${handSel === c ? "sel" : ""}`, hidden ? cardHTML(null) + `<span class="qm">?</span>` : cardHTML(c));
     const pos = place(i);
     d.style.left = `${pos.x}px`;
     if (phone) d.style.bottom = `${pos.bottom}px`;   // sonst gilt die Höhe aus dem CSS
@@ -726,21 +733,19 @@ function renderHand() {
         ["--fx", "--fy"].forEach((v) => wc.style.setProperty(v, ".5"));
       };
     }
+    if (TOUCH) { box.appendChild(d); return; }   // Finger: siehe bindHandTouch / tapCard
     if (premovable) {
       // nicht dran: Karte vormerken (nochmal klicken = abwählen).
       // Schon beim Drücken (pointerdown) statt beim Loslassen: Die Hand wird bei jedem Zug der
       // Gegner neu gezeichnet – fiel das zwischen Drücken und Loslassen, ging ein „click“ verloren.
       d.onpointerdown = (e) => {
         if (e.button !== 0) return;
-        // Finger: erst beim Loslassen vormerken (sonst würde langes Drücken zum Ansehen schon vormerken)
-        if (e.pointerType !== "mouse") { handTouch.pending = c; return; }
         e.preventDefault();
         togglePremove(c);
       };
     }
     if (legal) {
       d.onclick = () => {
-        if (Date.now() < handTouch.suppress) return;   // langes Drücken zum Ansehen ist kein Ausspielen
         // Animation läuft noch: Karte vormerken, sie wird gespielt, sobald es weitergeht
         if (busy || holdBusy()) {
           if (!ok) return;
@@ -762,13 +767,50 @@ function renderHand() {
   });
 }
 
-// Finger: lange drücken und über die Karten fahren = Karten kippen und glänzen wie beim Überfahren mit der Maus
-const handTouch = { suppress: 0, pending: null };
+// Finger-Steuerung der Hand (Handy/Tablet):
+// · antippen = Karte anheben (auswählen), dieselbe Karte nochmal antippen = spielen
+// · nicht dran: antippen = vormerken / Vormerkung aufheben
+// · über die Hand wischen = Karte unter dem Finger groß und hoch zeigen (spielt nichts)
+// Solange ein Finger auf der Hand liegt, wird sie nicht neu gezeichnet – sonst gingen Tipps verloren.
+const handTouch = { down: false, dirty: false, suppress: 0 };
+let handSel = null;   // angehobene (ausgewählte) Karte
+const premovableNow = () => {
+  const hidden = G.opts.hellsehen && G.round === 1 && G.phase !== "play" && G.phase !== "trickDone";
+  return !myLegal() && !hidden && (G.phase === "play" || G.phase === "trickDone" || (G.phase === "bid" && G.bids[0] !== null));
+};
+function tapCard(c) {
+  if (!G || !G.hands[0].includes(c)) return;
+  const legal = myLegal();
+  const elc = () => document.querySelector(`#hand .hc[data-c="${c}"] .wc`);
+  if (legal) {
+    if (handSel !== c) { handSel = c; Snd.play("tick"); renderHand(); return; }
+    if (!legal.includes(c)) {
+      const ls = W.leadSuit(G.trick.map((t) => t.c));
+      toast(`Du musst ${W.SUITS[ls].color} bedienen (oder Zauberer/Narr spielen).`);
+      Snd.play("err");
+      const d = document.querySelector(`#hand .hc[data-c="${c}"]`);
+      if (d) { d.classList.add("shake"); setTimeout(() => d.classList.remove("shake"), 500); }
+      return;
+    }
+    if (busy || holdBusy()) { if (premove !== c) togglePremove(c, false); return; }
+    handSel = null;
+    humanAct({ type: "play", card: c }, elc());
+  } else if (premovableNow()) {
+    handSel = null;
+    togglePremove(c);
+  } else {
+    handSel = handSel === c ? null : c;   // z. B. beim Ansagen: Karte zum Ansehen anheben
+    Snd.play("tick");
+    renderHand();
+  }
+}
 function bindHandTouch() {
   const box = $("#hand");
   if (box.dataset.touch) return;
   box.dataset.touch = "1";
-  let timer = null, on = false, sx = 0, sy = 0, cur = null;
+  document.body.classList.add("touch");
+  let sx = 0, sy = 0, startC = null, sliding = false, cur = null;
+  const cardAt = (x, y) => { const e = document.elementFromPoint(x, y); const hc = e && e.closest("#hand .hc"); return hc; };
   const vars = (hc, x, y) => {
     const wc = hc.querySelector(".wc");
     if (!wc) return;
@@ -788,40 +830,38 @@ function bindHandTouch() {
     if (wc) { ["--rx", "--ry"].forEach((v) => wc.style.setProperty(v, "0deg")); ["--fx", "--fy"].forEach((v) => wc.style.setProperty(v, ".5")); }
     cur = null;
   };
-  const hit = (x, y) => { const e = document.elementFromPoint(x, y); return e ? e.closest("#hand .hc") : null; };
   const show = (x, y) => {
-    const hc = hit(x, y);
+    // knapp über den Karten weiterwischen geht auch (Finger verdeckt sonst die Karte)
+    const hc = cardAt(x, y) || cardAt(x, y + 40);
     if (hc !== cur) { clear(); if (hc) { cur = hc; hc.classList.add("th"); } }
     if (cur) vars(cur, x, y);
   };
+  const finish = () => {
+    handTouch.down = false;
+    if (handTouch.dirty) { handTouch.dirty = false; renderHand(); }
+  };
   box.addEventListener("touchstart", (e) => {
     if (e.touches.length !== 1) return;
-    sx = e.touches[0].clientX; sy = e.touches[0].clientY; on = false;
-    clearTimeout(timer);
-    timer = setTimeout(() => { on = true; box.classList.add("inspecting"); show(sx, sy); if (navigator.vibrate) navigator.vibrate(8); }, 280);
+    handTouch.down = true;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; sliding = false;
+    const hc = cardAt(sx, sy);
+    startC = hc ? +hc.dataset.c : null;
   }, { passive: true });
   box.addEventListener("touchmove", (e) => {
     const p = e.touches[0];
-    if (!on) { if (Math.hypot(p.clientX - sx, p.clientY - sy) > 10) clearTimeout(timer); return; }
-    e.preventDefault();
+    if (!sliding && Math.hypot(p.clientX - sx, p.clientY - sy) > 10) { sliding = true; box.classList.add("sliding"); }
+    if (!sliding) return;
+    if (e.cancelable) e.preventDefault();
     show(p.clientX, p.clientY);
   }, { passive: false });
-  const end = (e) => {
-    clearTimeout(timer);
-    if (!on) return;
-    on = false; clear(); box.classList.remove("inspecting");
-    handTouch.suppress = Date.now() + 450; handTouch.pending = null;
-    if (e.cancelable) e.preventDefault();
-  };
-  box.addEventListener("touchend", end, { passive: false });
-  box.addEventListener("touchcancel", end);
-  // kurzes Tippen auf eine Karte, während du nicht dran bist: beim Loslassen vormerken
-  box.addEventListener("pointerup", () => {
-    const c = handTouch.pending;
-    handTouch.pending = null;
-    if (c === null || box.classList.contains("inspecting") || Date.now() < handTouch.suppress) return;
-    if (G && G.hands[0].includes(c)) togglePremove(c);
-  });
+  box.addEventListener("touchend", (e) => {
+    if (e.cancelable) e.preventDefault();   // kein künstlicher Klick hinterher
+    if (sliding) { sliding = false; clear(); box.classList.remove("sliding"); handTouch.suppress = Date.now() + 400; }
+    else if (startC !== null && !Number.isNaN(startC)) tapCard(startC);
+    startC = null;
+    finish();
+  }, { passive: false });
+  box.addEventListener("touchcancel", () => { sliding = false; clear(); box.classList.remove("sliding"); startC = null; finish(); });
 }
 
 function togglePremove(c, msg = true) {
