@@ -261,7 +261,7 @@ function coinsHTML(p) {
   const won = wonShown(p);
   if (hiddenBid(p)) return `<div class="coins"><span class="lbl">Ansage <b>?</b>${won ? ` · ${won} Stich${won === 1 ? "" : "e"}` : ""}</span></div>`;
   const fresh = coinPop[p] || 0;
-  let h = `<div class="coins"><span class="lbl">Ansage <b>${bid}</b></span>`;
+  let h = `<div class="coins"><span class="lbl albl">Ansage <b>${bid}</b></span>`;
   if (bid === 0) h += `<span class="coin zero ${won > 0 ? "bad" : ""}">${won > 0 ? `${won} zu viel` : "keinen"}</span>`;
   for (let i = 0; i < Math.max(bid, won); i++) {
     const cls = i < bid ? (i < won ? "got" : "") : "over";
@@ -313,6 +313,7 @@ function renderSeats() {
     s.style.left = `${x}px`;
     s.style.top = `${y}px`;
     s.dataset.p = p;
+    if (L.name === "phone") s.style.setProperty("--sdx", `${x < 120 ? 86 : x < 260 ? 26 : 0}px`);
     const hand = G.hands[p];
     let cards;
     if (hell && hand.length) {
@@ -351,7 +352,9 @@ function renderCenter() {
   else if (W.isN(G.trumpCard)) lbl = `Narr: ${suitChip(null)}`;
   else if (W.isZ(G.trumpCard)) lbl = G.trump === null ? `Zauberer! ${nameOf(G.dealer)} ${isMe(G.dealer) ? "wählst" : "wählt"}` : `Gewählt: ${suitChip(G.trump)}`;
   else lbl = `Trumpf: ${suitChip(G.trump)}`;
-  $("#trump-lbl").innerHTML = lbl;
+  const zPicked = intro.flipped && G.trumpCard !== null && W.isZ(G.trumpCard) && G.trump !== null;
+  $("#trump-lbl").innerHTML = zPicked && onPhone() ? suitChip(G.trump) : lbl;
+  $("#trump-lbl").classList.toggle("zlbl", zPicked);
   const da = $("#deck-area");
   da.title = `${G.deckLeft} Karten nicht verteilt`;
   // Kurz nach dem Austeilen (und während ein Zauberer-Trumpf gewählt wird) liegt der Stapel groß in der Mitte
@@ -522,7 +525,7 @@ function renderBidboard() {
   const info = secret
     ? `<div class="bsum">Die Ansagen der anderen siehst du ${G.opts.geheim ? "erst am Rundenende" : "erst, wenn alle angesagt haben"}.</div>`
     : `<div class="bbar">${bar}</div>
-    <div class="bsum">Angesagt <b>${sum}</b> von ${G.round} – ${msg}${f !== null && myTurn ? ` · <span class="warn">${f} ist gesperrt (Plus/minus Eins)</span>` : ""}</div>`;
+    <div class="bsum">Angesagt <b>${sum}</b> von ${G.round} – ${msg}${f !== null && myTurn && !onPhone() ? ` · <span class="warn">${f} ist gesperrt (Plus/minus Eins)</span>` : ""}</div>`;
   bb.innerHTML = `
     <div class="bt">${title} · ${G.round} Stich${G.round === 1 ? "" : "e"} zu vergeben</div>
     <div class="bchips">${chips}</div>
@@ -532,10 +535,20 @@ function renderBidboard() {
   keepAboveDock(bb, y);
 }
 const onPhone = () => L.name === "phone" || L.name === "pland";
+if (window.ResizeObserver) {
+  const ro = new ResizeObserver(() => {
+    const bb = $("#bidboard");
+    if (bb && bb.classList.contains("show") && bb.dataset.y) keepAboveDock(bb, +bb.dataset.y);
+  });
+  addEventListener("DOMContentLoaded", () => { ["#bidboard", "#dock"].forEach((s) => $(s) && ro.observe($(s))); });
+  if (document.readyState !== "loading") ["#bidboard", "#dock"].forEach((s) => $(s) && ro.observe($(s)));
+}
 /** Oberkante der unteren Leiste (in Bühnen-Koordinaten) */
 const dockTop = () => { const d = $("#dock"); return d && d.offsetHeight ? d.offsetTop : L.h; };
 /** Handy: Tafel so weit hochschieben, dass sie mit Abstand über dem eigenen Kasten endet */
 function keepAboveDock(el, y) {
+  el.dataset.y = y;
+  el.style.top = `${y}px`;
   el.classList.remove("tight");
   if (!onPhone()) return;
   const lim = dockTop() - 10;
@@ -646,6 +659,7 @@ function renderSortBar() {
 
 function renderHand() {
   renderSortBar();
+  if (TOUCH) bindHandTouch();
   const box = $("#hand");
   const hand = sortedHand(G.hands[0]);
   const hidden = G.opts.hellsehen && G.round === 1 && G.phase !== "play" && G.phase !== "trickDone";
@@ -718,12 +732,15 @@ function renderHand() {
       // Gegner neu gezeichnet – fiel das zwischen Drücken und Loslassen, ging ein „click“ verloren.
       d.onpointerdown = (e) => {
         if (e.button !== 0) return;
+        // Finger: erst beim Loslassen vormerken (sonst würde langes Drücken zum Ansehen schon vormerken)
+        if (e.pointerType !== "mouse") { handTouch.pending = c; return; }
         e.preventDefault();
         togglePremove(c);
       };
     }
     if (legal) {
       d.onclick = () => {
+        if (Date.now() < handTouch.suppress) return;   // langes Drücken zum Ansehen ist kein Ausspielen
         // Animation läuft noch: Karte vormerken, sie wird gespielt, sobald es weitergeht
         if (busy || holdBusy()) {
           if (!ok) return;
@@ -742,6 +759,68 @@ function renderHand() {
       };
     }
     box.appendChild(d);
+  });
+}
+
+// Finger: lange drücken und über die Karten fahren = Karten kippen und glänzen wie beim Überfahren mit der Maus
+const handTouch = { suppress: 0, pending: null };
+function bindHandTouch() {
+  const box = $("#hand");
+  if (box.dataset.touch) return;
+  box.dataset.touch = "1";
+  let timer = null, on = false, sx = 0, sy = 0, cur = null;
+  const vars = (hc, x, y) => {
+    const wc = hc.querySelector(".wc");
+    if (!wc) return;
+    const r = wc.getBoundingClientRect();
+    const fx = Math.min(1, Math.max(0, (x - r.left) / r.width)), fy = Math.min(1, Math.max(0, (y - r.top) / r.height));
+    wc.style.setProperty("--ry", `${(fx - 0.5) * 22}deg`);
+    wc.style.setProperty("--rx", `${(0.5 - fy) * 18}deg`);
+    wc.style.setProperty("--mx", `${fx * 100}%`);
+    wc.style.setProperty("--my", `${fy * 100}%`);
+    wc.style.setProperty("--fx", fx.toFixed(3));
+    wc.style.setProperty("--fy", fy.toFixed(3));
+  };
+  const clear = () => {
+    if (!cur) return;
+    cur.classList.remove("th");
+    const wc = cur.querySelector(".wc");
+    if (wc) { ["--rx", "--ry"].forEach((v) => wc.style.setProperty(v, "0deg")); ["--fx", "--fy"].forEach((v) => wc.style.setProperty(v, ".5")); }
+    cur = null;
+  };
+  const hit = (x, y) => { const e = document.elementFromPoint(x, y); return e ? e.closest("#hand .hc") : null; };
+  const show = (x, y) => {
+    const hc = hit(x, y);
+    if (hc !== cur) { clear(); if (hc) { cur = hc; hc.classList.add("th"); } }
+    if (cur) vars(cur, x, y);
+  };
+  box.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; on = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => { on = true; box.classList.add("inspecting"); show(sx, sy); if (navigator.vibrate) navigator.vibrate(8); }, 280);
+  }, { passive: true });
+  box.addEventListener("touchmove", (e) => {
+    const p = e.touches[0];
+    if (!on) { if (Math.hypot(p.clientX - sx, p.clientY - sy) > 10) clearTimeout(timer); return; }
+    e.preventDefault();
+    show(p.clientX, p.clientY);
+  }, { passive: false });
+  const end = (e) => {
+    clearTimeout(timer);
+    if (!on) return;
+    on = false; clear(); box.classList.remove("inspecting");
+    handTouch.suppress = Date.now() + 450; handTouch.pending = null;
+    if (e.cancelable) e.preventDefault();
+  };
+  box.addEventListener("touchend", end, { passive: false });
+  box.addEventListener("touchcancel", end);
+  // kurzes Tippen auf eine Karte, während du nicht dran bist: beim Loslassen vormerken
+  box.addEventListener("pointerup", () => {
+    const c = handTouch.pending;
+    handTouch.pending = null;
+    if (c === null || box.classList.contains("inspecting") || Date.now() < handTouch.suppress) return;
+    if (G && G.hands[0].includes(c)) togglePremove(c);
   });
 }
 

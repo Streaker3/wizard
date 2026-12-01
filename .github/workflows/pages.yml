@@ -24,6 +24,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # Jede Veröffentlichung bekommt eigene Datei-Adressen (…?v=<commit>), damit Handys nicht die alte Version aus dem Zwischenspeicher nehmen
+      - name: Versionsnummer an Skripte und Styles hängen
+        run: |
+          V="${GITHUB_SHA::8}"
+          sed -i -E "s#(src|href)=\"((js/[a-z]+|app)\.js|style\.css)\"#\1=\"\2?v=${V}\"#g" web/index.html
+          grep -E "\?v=" web/index.html | head -3
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web
