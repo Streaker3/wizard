@@ -2055,3 +2055,10 @@ body.startbg-on #overlay:has(.panel.start) { overflow-y: auto; overscroll-behavi
 #stage.phone #plaque.mini { padding: 0 12px; }
 /* Hellsehen quer: Ansage-Tafel im Bereich der eigenen Hand */
 #stage.phone.pland #bidboard.inhand { z-index: 30; }
+
+/* Quer + Hellsehen: alle offenen Gegnerkarten gleich groß; links sitzende Gegner legen sie rechts neben den Trumpf */
+#stage.phone.pland .seat .seen .wc { --w: 46px; }
+#stage.phone.pland .seat.seen-far .seen { left: calc(100% + 64px); }
+/* Auswahl: sanft anheben statt springen */
+#hand .hc { transition: transform .22s cubic-bezier(.3,.7,.2,1), left .3s ease; }
+#stage.phone.pland .seat.seen-below.seen-nudge .seen { transform: translateX(calc(-50% + 46px)); }

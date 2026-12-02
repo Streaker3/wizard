@@ -370,6 +370,8 @@ function renderSeats() {
       s.classList.add("seen-row");
     } else if (L.name === "phone") s.style.setProperty("--sdx", `${x < 120 ? 86 : x < 260 ? 26 : 0}px`);
     if (L.name === "pland" && G.n >= 5 && y < 40) s.classList.add("seen-below");
+    if (L.name === "pland" && G.n >= 5 && y < 40 && x < L.w * 0.35) s.classList.add("seen-nudge");   // Platz für die Karte links daneben
+    if (L.name === "pland" && y >= 40 && x < L.w / 2) s.classList.add("seen-far");   // links: neben den Trumpf statt darüber
     const hand = G.hands[p];
     let cards;
     if (hell && hand.length) {
@@ -722,8 +724,13 @@ function renderSortBar() {
   // Handy: „Letzter Stich“ als kleiner Knopf neben dem Sortieren (oben wäre er über den Gegnern)
   const last = onPhone() && G.lastTrick && G.phase !== "roundDone" && G.phase !== "gameOver" ? `<button class="btn small lastt" title="Letzter Stich">↺</button>` : "";
   // hochkant: alle Karten in einer Reihe (an/aus)
-  const one = L.name === "phone" ? `<button class="btn small onerow ${oneRow ? "primary" : ""}" title="Alle Karten in einer Reihe"><i></i></button>` : "";
-  bar.innerHTML = `<span>Sortieren</span>${last}${one}<button class="btn small ${sortMode === "rang" ? "primary" : ""}" data-sort="rang">Rang</button><button class="btn small ${sortMode === "farbe" ? "primary" : ""}" data-sort="farbe">Farbe</button>`;
+  let canTwo = false;
+  if (L.name === "phone" && G.hands[0].length > 1) {
+    const cw = parseFloat(getComputedStyle($("#stage")).getPropertyValue("--own-w")) || 92, W0 = $("#hand").clientWidth || 414;
+    canTwo = (W0 - cw) / (G.hands[0].length - 1) < cw * 0.42;
+  }
+  const one = canTwo ? `<button class="btn small onerow ${oneRow ? "primary" : ""}" title="Alle Karten in einer Reihe"><i></i></button>` : "";
+  bar.innerHTML = `<span>Sortieren</span>${one}${last}<button class="btn small ${sortMode === "rang" ? "primary" : ""}" data-sort="rang">Rang</button><button class="btn small ${sortMode === "farbe" ? "primary" : ""}" data-sort="farbe">Farbe</button>`;
   const lt = bar.querySelector(".lastt");
   if (lt) lt.onclick = showLastTrick;
   const ob = bar.querySelector(".onerow");
@@ -763,8 +770,8 @@ function renderHand() {
   // (Hover-Anhebung startet von vorn) und ein Klick kann zwischen Drücken und Loslassen verloren gehen.
   const premovable = !legal && !hidden && (G.phase === "play" || G.phase === "trickDone" || (G.phase === "bid" && G.bids[0] !== null));
   if (handSel !== null && !hand.includes(handSel)) handSel = null;
-  const key = JSON.stringify([hand, legal, premove, hidden, premovable, intro.flipped, G.trump, W0, tip && tip.card, handSel, frontRow, oneRow]);
-  if (box.dataset.key === key && box.children.length) return;
+  const key = JSON.stringify([hand, legal, premove, hidden, premovable, intro.flipped, G.trump, W0, tip && tip.card, frontRow, oneRow]);
+  if (box.dataset.key === key && box.children.length) { applySel(); return; }
   box.dataset.key = key;
   box.innerHTML = "";
   const cw = parseFloat(getComputedStyle($("#stage")).getPropertyValue("--own-w")) || 104;
@@ -867,12 +874,16 @@ const premovableNow = () => {
   const hidden = G.opts.hellsehen && G.round === 1 && G.phase !== "play" && G.phase !== "trickDone";
   return !myLegal() && !hidden && (G.phase === "play" || G.phase === "trickDone" || (G.phase === "bid" && G.bids[0] !== null));
 };
+/** Ausgewählte Karte nur per Klasse markieren – die Hand bleibt stehen, die Karte gleitet sanft nach oben */
+function applySel() {
+  document.querySelectorAll("#hand .hc").forEach((d) => d.classList.toggle("sel", handSel !== null && +d.dataset.c === handSel));
+}
 function tapCard(c) {
   if (!G || !G.hands[0].includes(c)) return;
   const legal = myLegal();
   const elc = () => document.querySelector(`#hand .hc[data-c="${c}"] .wc`);
   if (legal) {
-    if (handSel !== c) { handSel = c; Snd.play("tick"); renderHand(); return; }
+    if (handSel !== c) { handSel = c; Snd.play("tick"); applySel(); return; }
     if (!legal.includes(c)) {
       const ls = W.leadSuit(G.trick.map((t) => t.c));
       toast(`Du musst ${W.SUITS[ls].color} bedienen (oder Zauberer/Narr spielen).`);
@@ -890,7 +901,7 @@ function tapCard(c) {
   } else {
     handSel = handSel === c ? null : c;   // z. B. beim Ansagen: Karte zum Ansehen anheben
     Snd.play("tick");
-    renderHand();
+    applySel();
   }
 }
 /** Karte per Wisch nach oben spielen (oder vormerken, wenn du nicht dran bist) */
@@ -918,8 +929,7 @@ document.addEventListener("pointerdown", (e) => {
   if (handSel === null || !G) return;
   if (e.target.closest && (e.target.closest("#hand") || e.target.closest("#sortbar"))) return;
   handSel = null;
-  $("#hand").dataset.key = "";
-  renderHand();
+  applySel();
 }, true);
 function bindHandTouch() {
   const box = $("#hand");
@@ -931,7 +941,7 @@ function bindHandTouch() {
   peek.id = "peek";
   peek.innerHTML = `<div class="pk-hint">${PLAY_ARROW}<b>SPIELEN</b></div><div class="pk-card"></div>`;
   document.body.appendChild(peek);
-  const STEP = 26;   // so viele Pixel seitlich = eine Karte weiter
+  let step = 26;    // so viele Pixel seitlich = eine Karte weiter (wird beim Aufsetzen angepasst)
   const ARM = 64;    // so weit nach oben ziehen (etwa bis zur Karte) = scharf
   let sx = 0, sy = 0, t0 = 0, list = [], i0 = -1, idx = -1, moved = false, armed = false, pw = 130, shown = false, holdT = null;
   const HOLD = 230;   // so lange gedrückt halten, bis die große Karte erscheint (kurzes Tippen = auswählen)
@@ -977,6 +987,12 @@ function bindHandTouch() {
     const p = e.touches[0];
     sx = p.clientX; sy = p.clientY; t0 = Date.now(); moved = false; armed = false;
     list = [...box.querySelectorAll(".hc:not(.mystery)")];
+    // eine Reihe: Blätterweg = Abstand der Karten auf dem Bildschirm; zwei Reihen: fester kurzer Weg
+    step = 26;
+    if (list.length > 1 && !box.querySelector('.hc[data-row="1"]')) {
+      const a = list[0].getBoundingClientRect(), b = list[1].getBoundingClientRect();
+      step = Math.max(26, b.left - a.left);
+    }
     const hc = cardAt(sx, sy);
     i0 = hc ? list.indexOf(hc) : -1;
     if (i0 < 0) return;
@@ -1001,11 +1017,11 @@ function bindHandTouch() {
     if (armed && dy < ARM * 0.6) setArmed(false);
     if (armed) return;
     // seitlich: Karte für Karte weiterblättern (auch durch die untere Reihe)
-    const k = Math.max(0, Math.min(list.length - 1, i0 + Math.round(dx / STEP)));
+    const k = Math.max(0, Math.min(list.length - 1, i0 + Math.round(dx / step)));
     if (k !== idx) { setCard(k); Snd.play("tick"); }
     place(p.clientX);
     const wc = peek.querySelector(".wc");
-    if (wc) wc.style.setProperty("--ry", `${((dx / STEP) - Math.round(dx / STEP)) * 24}deg`);
+    if (wc) wc.style.setProperty("--ry", `${((dx / step) - Math.round(dx / step)) * 24}deg`);
   }, { passive: false });
   box.addEventListener("touchend", (e) => {
     if (e.cancelable) e.preventDefault();   // kein künstlicher Klick hinterher
@@ -1145,8 +1161,13 @@ function flyOut(elm, toRect, { dur = 520, delay = 0 } = {}) {
 
 function seatRect(p) {
   if (isMe(p)) return $("#hand").getBoundingClientRect();
-  const b = document.querySelector(`[data-backs="${p}"]`) || document.querySelector(`.seat[data-p="${p}"] .seen`) || document.querySelector(`.seat[data-p="${p}"]`);
-  return b ? b.getBoundingClientRect() : null;
+  const cands = [`[data-backs="${p}"]`, `.seat[data-p="${p}"] .seen`, `.seat[data-p="${p}"] .avatar-wrap`, `.seat[data-p="${p}"]`];
+  for (const s of cands) {
+    const e = document.querySelector(s);
+    const r = e && e.getBoundingClientRect();
+    if (r && r.width > 2 && r.height > 2) return r;   // ausgeblendete Elemente liegen bei 0/0 (oben links)
+  }
+  return null;
 }
 
 /** Erst gleitet der Stapel in die Mitte, dann Portal-Funken und Austeilen */
