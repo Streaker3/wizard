@@ -1799,10 +1799,6 @@ body::before { content: ""; position: fixed; inset: -20px; z-index: -1; pointer-
 #stage.phone.pland #bidboard .bsum { margin: 4px 0 2px; }
 #stage.phone.pland #bidboard .bpick { margin-top: 2px; padding-top: 4px; }
 #stage.phone.pland #bidboard .bpick .bq, #stage.phone.pland #bidboard .bpick h4 { margin: 0 0 4px; font-size: 15px; }
-/* TEMPORÄR: Knopf „Runde 13“ */
-#jump13 { position: fixed; left: max(6px, env(safe-area-inset-left)); top: 50%; z-index: 5000; transform: translateY(-50%);
-  font: 400 11px/1 "Press Start 2P", monospace; color: #0b0a12; background: #e8b33a; border: 2px solid #0b0a12; border-radius: 6px;
-  padding: 8px 6px; box-shadow: 2px 2px 0 #0b0a12; opacity: .85; writing-mode: vertical-rl; }
 /* Handy: Ansage-Tafel, wenn es eng wird (kleines Handy, späte Runde) */
 #stage.phone #bidboard.tight { padding: 6px 8px; }
 #stage.phone #bidboard.tight .bt, #stage.phone #bidboard.tight .bbar { display: none; }

@@ -2231,18 +2231,3 @@ showStart();
 // Sobald bekannt ist, welche Kartenbilder es gibt, neu zeichnen
 Cards.ready.then(() => { if (G) render(); else if (document.querySelector(".panel.start")) showStart(); });
 
-
-
-// TEMPORÄR: Knopf zum Springen in Runde 13 (zum Testen der vollen Hand) – später wieder ausbauen
-(() => {
-  const b = document.createElement("button");
-  b.id = "jump13";
-  b.textContent = "⏭ Runde 13";
-  b.title = "Testen: direkt in Runde 13 springen";
-  b.onclick = (e) => {
-    e.stopPropagation();
-    startScene((names, opts) => atRound(names, opts, Math.min(13, Math.floor(60 / names.length)), Math.floor(Math.random() * names.length)));
-  };
-  document.body.appendChild(b);
-})();
-
