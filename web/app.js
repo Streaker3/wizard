@@ -473,7 +473,7 @@ function showDeck() {
   const mine = new Set(G.opts.hellsehen && G.round === 1 ? [] : G.hands[0] || []); // Hellsehen: eigene Karten bleiben geheim
   const cell = (c) => {
     const cls = inTrick.has(c) ? "trick" : played.has(c) ? "gone" : c === G.trumpCard ? "trumpc" : mine.has(c) ? "mine" : "";
-    return `<div class="dk ${cls}">${cardHTML(c)}</div>`;
+    return `<div class="dk ${cls}" data-c="${c}">${cardHTML(c)}</div>`;
   };
   const rows = [0, 1, 2, 3].map((s) => {
     const cs = Array.from({ length: 13 }, (_, i) => s * 13 + i);
@@ -491,6 +491,58 @@ function showDeck() {
     <div class="dk-grid">${rows.join("")}</div>
     <button class="bigbtn alt" id="dk-close">Schließen</button>`, "deckview");
   $("#dk-close").onclick = closeOverlay;
+  document.querySelectorAll("#overlay .dk").forEach((d) => {
+    d.onclick = () => zoomCard(+d.dataset.c);
+  });
+}
+
+/** Karte kippen: fx/fy = 0…1 (Position von Finger oder Maus auf der Karte); Glanz, Folie und Tiefe folgen */
+function tiltCard(wc, fx, fy, k = 1) {
+  if (!wc) return;
+  fx = Math.max(0, Math.min(1, fx)); fy = Math.max(0, Math.min(1, fy));
+  wc.style.setProperty("--ry", `${(fx - 0.5) * 26 * k}deg`);
+  wc.style.setProperty("--rx", `${(0.5 - fy) * 22 * k}deg`);
+  wc.style.setProperty("--mx", `${fx * 100}%`);
+  wc.style.setProperty("--my", `${fy * 100}%`);
+  wc.style.setProperty("--fx", fx.toFixed(3));
+  wc.style.setProperty("--fy", fy.toFixed(3));
+}
+
+/** Großansicht einer Karte: Hintergrund abgedunkelt, Karte dreht sich unter Daumen oder Maus; Tippen daneben schließt */
+function zoomCard(c) {
+  if (!Number.isFinite(c)) return;
+  const z = el("div", "", `<div class="zm-card">${cardHTML(c)}</div><div class="zm-hint">${TOUCH ? "Mit dem Finger drehen · tippen zum Schließen" : "Maus bewegen zum Drehen · klicken zum Schließen"}</div>`);
+  z.id = "zoom";
+  document.body.appendChild(z);
+  Snd.play("tick");
+  const wc = z.querySelector(".wc");
+  let sx = 0, sy = 0, moved = false, down = false;
+  const follow = (x, y) => {
+    const r = wc.getBoundingClientRect();
+    // auch neben der Karte noch kippen – nur eben bis zum Anschlag
+    tiltCard(wc, (x - r.left) / r.width, (y - r.top) / r.height);
+    wc.classList.add("tilting");
+  };
+  const rest = () => { wc.classList.remove("tilting"); tiltCard(wc, 0.5, 0.5, 0); };
+  const close = () => {
+    z.classList.add("out");
+    document.removeEventListener("keydown", onKey, true);
+    setTimeout(() => z.remove(), 160);
+  };
+  const onKey = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
+  document.addEventListener("keydown", onKey, true);
+  z.addEventListener("pointerdown", (e) => { down = true; moved = false; sx = e.clientX; sy = e.clientY; if (e.pointerType !== "mouse") follow(e.clientX, e.clientY); });
+  z.addEventListener("pointermove", (e) => {
+    if (Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 10) moved = true;
+    if (e.pointerType === "mouse" || down) follow(e.clientX, e.clientY);
+  });
+  z.addEventListener("pointerup", (e) => {
+    down = false;
+    if (e.pointerType !== "mouse") rest();
+    if (!moved) close();
+  });
+  z.addEventListener("pointercancel", () => { down = false; rest(); });
+  z.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") rest(); });
 }
 
 // Nach der letzten Ansage bleibt die Übersicht kurz stehen, dann zeigt ein Stempel,
@@ -971,6 +1023,7 @@ function bindHandTouch() {
     if (on === armed) return;
     armed = on;
     peek.classList.toggle("armed", on);
+    if (!on) { const wc = peek.querySelector(".wc"); if (wc) { wc.classList.remove("tilting"); tiltCard(wc, 0.5, 0.5, 0); } }
     if (on) {
       const lg = myLegal(), c = +peek.dataset.c, bad = !!lg && !lg.includes(c);
       peek.classList.toggle("pre", !lg);
@@ -1022,7 +1075,12 @@ function bindHandTouch() {
     if (!shown) { if (!moved) return; clearTimeout(holdT); showPeek(); }
     if (!armed && dy > ARM) { setArmed(true); return; }
     if (armed && dy < ARM * 0.6) setArmed(false);
-    if (armed) return;
+    if (armed) {
+      // scharf: Karte kippt zum Daumen (seitlich wie die Maus, Höhe über den Zugweg)
+      const wc = peek.querySelector(".wc"), r = wc && wc.getBoundingClientRect();
+      if (r) { tiltCard(wc, 0.5 + (p.clientX - (r.left + r.width / 2)) / r.width, 1 - (dy - ARM) / 140, 1.5); wc.classList.add("tilting"); }
+      return;
+    }
     // seitlich: Karte für Karte weiterblättern (auch durch die untere Reihe)
     const k = Math.max(0, Math.min(list.length - 1, i0 + Math.round(dx / step)));
     if (k !== idx) { setCard(k); Snd.play("tick"); }

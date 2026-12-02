@@ -2061,3 +2061,23 @@ body.startbg-on #overlay:has(.panel.start) { overflow-y: auto; overscroll-behavi
 /* Fenster nie breiter als der Platz zwischen den Rändern (94vw war auf dem Handy breiter → nach rechts verschoben) */
 #overlay > .panel { max-width: min(94vw, 100%); }
 #overlay { grid-template-columns: minmax(0, 1fr); }
+
+/* ---- Großansicht einer Karte (aus dem Kartendeck): abgedunkelt, Karte dreht sich mit Finger oder Maus */
+.deckview .dk { cursor: zoom-in; }
+#zoom { position: fixed; inset: 0; z-index: 4000; display: grid; place-items: center; align-content: center; gap: 18px;
+  background: rgba(5,3,14,.72); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); touch-action: none; cursor: zoom-out;
+  animation: zmFade .18s ease-out; user-select: none; -webkit-user-select: none; }
+#zoom.out { animation: zmOut .16s ease-in forwards; }
+@keyframes zmFade { from { opacity: 0; } }
+@keyframes zmOut { to { opacity: 0; } }
+#zoom .zm-card { animation: zmPop .26s cubic-bezier(.2,.9,.3,1.25); }
+@keyframes zmPop { from { transform: scale(.55) translateY(30px); opacity: 0; } }
+#zoom .wc { --w: min(68vw, 300px, calc(62vh / 1.55)); box-shadow: 0 0 0 3px #f4ead2, 0 12px 0 rgba(7,6,13,.75), 0 24px 50px rgba(0,0,0,.7);
+  transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .35s cubic-bezier(.2,.8,.3,1); animation: none; }
+#zoom .wc.tilting { transition: transform .06s linear; }
+#zoom .wc.px .ar::after, #peek .wc.tilting.px .ar::after { opacity: 1; }
+#zoom .wc.px.z .holo, #peek .wc.tilting.px.z .holo { animation: none; opacity: .6;
+  background-position: calc(25% + var(--mx, 50%) * .5) calc(25% + var(--my, 50%) * .5), 0 0; }
+#zoom .zm-hint { font: 400 9px/1.4 "Press Start 2P", monospace; color: #b3a6ea; opacity: .8; text-align: center; padding: 0 16px; }
+/* Daumen-Vorschau: beim Hochwischen kippt die Karte zum Daumen */
+#peek .pk-card .wc { transform: perspective(520px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); }
