@@ -2058,3 +2058,6 @@ body.startbg-on #overlay:has(.panel.start) { overflow-y: auto; overscroll-behavi
 /* Auswahl: sanft anheben statt springen */
 #hand .hc { transition: transform .22s cubic-bezier(.3,.7,.2,1), left .3s ease; }
 #stage.phone.pland .seat.seen-below.seen-nudge .seen { transform: translateX(calc(-50% + 46px)); }
+/* Fenster nie breiter als der Platz zwischen den Rändern (94vw war auf dem Handy breiter → nach rechts verschoben) */
+#overlay > .panel { max-width: min(94vw, 100%); }
+#overlay { grid-template-columns: minmax(0, 1fr); }
