@@ -29,27 +29,47 @@
   const spread = (r) => 12 + 3.5 * r;   // typische Schwankung der Punkte einer Runde mit r Karten
   function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   const norm = (w) => { const fl = w.map((x) => Math.max(0.01, x)), tot = fl.reduce((a, b) => a + b, 0); return fl.map((x) => Math.round((x / tot) * 1000) / 1000); };
+  /** Rest der laufenden Runde k-mal zu Ende spielen (Faustregel, ab und zu ein zufälliger Zug) -> Punkte dieser Runde je Spieler */
+  function playOut(G, k) {
+    const AI = root.AI, n = G.n, rnd = rng(777 + G.round * 31 + G.played.length), res = [];
+    for (let s = 0; s < k; s++) {
+      const hands = G.hands.map((h) => h.slice()), won = G.won.slice();
+      let trick = G.phase === "trickDone" ? [] : G.trick.map((t) => ({ p: t.p, c: t.c }));
+      let p = G.phase === "trickDone" ? G.pending.winner : G.toAct;
+      while (hands.some((h) => h.length)) {
+        const cards = trick.map((t) => t.c), legal = W.legalFrom(hands[p], cards, G.opts && G.opts.zfrei);
+        const c = rnd() < 0.15 ? legal[Math.floor(rnd() * legal.length)]
+          : AI.heuristicCard(hands[p], cards, G.trump, G.bids[p], won[p], rnd, G.opts && G.opts.zfrei);
+        hands[p].splice(hands[p].indexOf(c), 1);
+        trick.push({ p, c });
+        if (trick.length === n) {
+          const w = trick[W.winnerIdx(trick.map((t) => t.c), G.trump)].p;
+          won[w]++; trick = []; p = w;
+        } else p = (p + 1) % n;
+      }
+      res.push(won.map((w, q) => W.roundScore(G.bids[q], w)));
+    }
+    return res;
+  }
   function chances(G) {
     const n = G.n;
     if (G.phase === "gameOver") {
       const best = Math.max(...G.scores), win = G.scores.map((s) => (s === best ? 1 : 0)), k = win.reduce((a, b) => a + b, 0);
       return win.map((x) => x / k);
     }
-    if (NN.ready && ["trump", "bid", "play"].includes(G.phase)) {
-      const V = Array.from({ length: n }, (_, p) => NN.forward(NN.observe(G, p)).value);
-      const f = (V.reduce((a, b) => a + b, 0) - 2) / n;
-      return norm(V.map((v) => (v - f) / 2));
-    }
-    let var2 = G.phase === "roundDone" ? 0 : spread(G.round) ** 2;
+    // Mitten in der Runde (alle haben angesagt): Rest der Runde mehrmals ausspielen (mit echten Karten, etwas Zufall)
+    const outcomes = G.phase === "play" || G.phase === "trickDone" ? playOut(G, 60) : null;
+    let var2 = G.phase === "roundDone" || outcomes ? 0 : spread(G.round) ** 2;
     for (let r = G.round + 1; r <= G.rounds; r++) var2 += spread(r) ** 2;
     const sd = Math.sqrt(var2);
-    if (sd < 1e-6) { const b = Math.max(...G.scores); return norm(G.scores.map((e) => (e === b ? 1 : 0))); }
+    if (sd < 1e-6 && !outcomes) { const b = Math.max(...G.scores); return norm(G.scores.map((e) => (e === b ? 1 : 0))); }
     const rnd = rng(12345), cnt = Array(n).fill(0), N = 800;
     for (let k = 0; k < N; k++) {
       let best = -Infinity, who = 0;
+      const o = outcomes ? outcomes[k % outcomes.length] : null;
       for (let p = 0; p < n; p++) {
         const u = Math.max(1e-9, rnd()), v = rnd();
-        const x = G.scores[p] + sd * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+        const x = G.scores[p] + (o ? o[p] : 0) + (sd > 1e-6 ? sd * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v) : 0);
         if (x > best) { best = x; who = p; }
       }
       cnt[who]++;
@@ -148,7 +168,7 @@
     }
     cand.sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
     const picked = [];
-    for (const c of cand) if (picked.length < 4 && picked.every((q) => Math.abs(q.i - c.i) > 1)) picked.push(c);
+    for (const c of cand) if (picked.length < 2 && picked.every((q) => Math.abs(q.i - c.i) > 1)) picked.push(c);
     const mk = (i, dd) => ({ i, d: dd, ...describe(G, pts[i]), pt: pts[i], before: pts[i - 1].all, after: pts[i].all });
     const out = new Map(picked.map((c) => [c.i, mk(c.i, c.d)]));
     // bis zu 2 Stellen, an denen die KI ganz anders gespielt hätte
@@ -156,7 +176,7 @@
     for (const x of d.decisions.filter((x) => x.sev >= 0.5).sort((a, b) => b.sev - a.sev)) {
       const i = Math.min(Math.max(1, x.pt), pts.length - 1);
       if (out.has(i)) { out.get(i).ai = out.get(i).ai || x; continue; }
-      if (extra >= 2) continue;
+      if (extra >= 1) continue;
       out.set(i, { ...mk(i, pts[i].v - pts[i - 1].v), ai: x, kind: "ai", title: `${x.ctx}: die KI hätte anders gespielt` });
       extra++;
     }

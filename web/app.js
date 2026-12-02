@@ -1258,6 +1258,50 @@ function animateDeal() {
   Snd.play("deal");
 }
 
+// ------------------------------------------------------------------ Geheimer Knopf: Doppeltipp auf die Rundenanzeige
+// Die KI spielt die Partie für dich zu Ende (meist wie „Schwer“, manchmal bewusst zufällig) – z. B. um den Rückblick zu testen.
+let autoRun = false;
+function myAutoAction() {
+  const a = AI.decide(G, 0, "schwer");
+  if (Math.random() < 0.25) {
+    if (a.type === "bid") { const lb = W.legalBids(G); return { type: "bid", n: lb[Math.floor(Math.random() * lb.length)] }; }
+    if (a.type === "play") { const lg = W.legal(G, 0); return { type: "play", card: lg[Math.floor(Math.random() * lg.length)] }; }
+  }
+  return a;
+}
+async function autoFinish() {
+  if (!G || G.phase === "gameOver" || autoRun) return;
+  autoRun = true;
+  clearTimeout(botTimer);
+  closeOverlay();
+  toast("⏭ Die KI spielt die Partie für dich zu Ende …");
+  let k = 0;
+  while (G.phase !== "gameOver" && k < 20000) {
+    let a;
+    if (G.phase === "trickDone") a = { type: "collect" };
+    else if (G.phase === "roundDone") a = { type: "next" };
+    else a = (G.phase === "trump" ? G.dealer : G.toAct) === 0 ? myAutoAction() : AI.decide(G, G.phase === "trump" ? G.dealer : G.toAct, cfg.level);
+    try { if (coach) Coach.before(coach, G, a); } catch (e) { /* ohne Rückblick */ }
+    const ev = W.act(G, a);
+    try { if (coach) Coach.after(coach, G, ev); } catch (e) { /* ohne Rückblick */ }
+    if (++k % 25 === 0) await new Promise((r) => setTimeout(r, 0));   // Seite bleibt bedienbar
+  }
+  autoRun = false;
+  bubbles = {}; tip = null; premove = null; handSel = null;
+  save();
+  render();
+  schedule();   // zeigt das Endergebnis
+}
+(() => {
+  let last = 0;
+  const hit = (e) => {
+    if (!e.target.closest || !e.target.closest("#plaque")) return;
+    const now = Date.now();
+    if (now - last < 380) { last = 0; autoFinish(); } else last = now;
+  };
+  document.addEventListener("pointerup", hit, true);
+})();
+
 // ------------------------------------------------------------------ Spielablauf
 function save() {
   if (!G) return;
@@ -1350,7 +1394,7 @@ function playPremove() {
 
 function schedule() {
   clearTimeout(botTimer);
-  if (!G) return;
+  if (!G || autoRun) return;
   const [, botDelay, trickPause] = SPEEDS[speed];
   if (G.phase === "trickDone") {
     busy = true;
@@ -1776,6 +1820,24 @@ function showReview(back = null) {
   const aiRows = (xs) => (xs.length ? `<div class="rv-list">${xs.map((x) => rvRow({
       title: x.ctx, mid: rvVs(x.trumpPick ? W.SUITS[x.you].color : x.you, x.trumpPick ? W.SUITS[x.ai].color : x.ai, x.cat === "play"), spec: rvSpecFromDecision(x),
     })).join("")}</div>` : `<p class="muted">Hier hätte die KI nirgends deutlich anders entschieden.</p>`);
+  // Jede Runde ein Balken: Mitte = Ansage der KI, Balken = deine Ansage (links weniger, rechts mehr), ◆ = gemacht
+  const bidRecs = coach.decisions.filter((x) => x.cat === "bid" && !x.trumpPick);
+  const madeOf = (r) => { const h = rvHist(r); return h ? h.won[0] : null; };
+  const span = Math.max(2, ...bidRecs.map((x) => Math.abs(x.you - x.ai)), ...bidRecs.map((x) => (madeOf(x.round) === null ? 0 : Math.abs(madeOf(x.round) - x.ai))));
+  const bpos = (v, ai) => 50 + ((v - ai) / span) * 44;
+  const ticks = Array.from({ length: 2 * span + 1 }, (_, i) => `<i class="tk" style="left:${50 + ((i - span) / span) * 44}%"></i>`).join("");
+  const bidBars = bidRecs.length ? `<div class="rv-blg"><span><i class="c"></i>Ansage der KI</span><span><i class="f"></i>deine Ansage</span><span><i class="w"></i>gemacht</span><span class="dim">antippen = deine Karten</span></div>
+    <div class="rv-bars">${bidRecs.map((x) => {
+      const made = madeOf(x.round), res = rvResultOf(x.round), d = x.you - x.ai;
+      const a = bpos(Math.min(x.you, x.ai), x.ai), b = bpos(Math.max(x.you, x.ai), x.ai);
+      return `<div class="rv-br${d ? " diff" : ""}">
+        <button class="brh" type="button"><span class="rn">R${x.round}</span>
+          <span class="btrack">${ticks}${d ? `<i class="bfill ${d > 0 ? "more" : "less"}" style="left:${a}%;width:${b - a}%"></i>` : ""}<i class="bc"></i>
+            <i class="bme${d ? "" : " same"}" style="left:${bpos(x.you, x.ai)}%"></i>${made !== null ? `<i class="bwon" style="left:${bpos(made, x.ai)}%"></i>` : ""}</span>
+          <span class="bt">Du <b>${x.you}</b> · KI <b>${x.ai}</b></span>${res ? `<span class="rv-pts ${res.delta >= 0 ? "up" : "down"}">${res.delta > 0 ? "+" : ""}${res.delta}</span>` : `<span class="rv-pts"></span>`}</button>
+        <div class="bdet" hidden><div class="bhand">${x.hand.map((c) => rvCard(c, 38)).join("")}</div>
+          <div class="binfo">Trumpf ${rvTrumpChip(x.trump)} · ${made !== null ? `gemacht: <b>${made}</b>` : ""}${rvPlayBtn(rvSpecFromDecision(x))}</div></div></div>`;
+    }).join("")}</div>` : `<p class="muted">Keine Ansagen aufgezeichnet.</p>`;
   const tabB = `
     <div class="rv-tiles">${rvTile(`${B.hit}/${B.rounds}`, "getroffen", B.hit * 2 >= B.rounds ? "good" : "")}${rvTile(B.high, "zu viel angesagt", B.high ? "bad" : "")}
       ${rvTile(B.low, "zu wenig angesagt", B.low ? "bad" : "")}${rvTile((B.points > 0 ? "+" : "") + B.points, "Punkte", B.points >= 0 ? "good" : "bad")}</div>
@@ -1784,13 +1846,10 @@ function showReview(back = null) {
       <div class="sl"><span>zu gierig</span><span>passend</span><span>zu vorsichtig</span></div>
       <div class="snote">Im Schnitt ${Math.abs(B.tendency).toFixed(1)} Stiche ${B.tendency >= 0 ? "mehr" : "weniger"} gemacht als angesagt</div></div>
     <h4>Beste und schlechteste Runden</h4>${roundRows ? `<div class="rv-list">${roundRows}</div>` : `<p class="muted">Keine besonders auffälligen Runden.</p>`}
-    <h4>Hier hätte die KI anders angesagt</h4>${rvMeter("Wie die KI", B.agree)}${aiRows(B.notable)}`;
+    <h4>Deine Ansagen neben der KI</h4>${rvMeter("Wie die KI", B.agree)}${bidBars}`;
   const tabP = `
     <div class="rv-tiles">${rvTile(`${P.won}/${P.total}`, "Stiche geholt")}${rvTile(P.z, "Zauberer gespielt")}${rvTile(P.n, "Narren gespielt")}
       ${rvTile(P.trumpWins, "mit Trumpf gestochen")}${rvTile(P.over, "Stiche zu viel", P.over ? "bad" : "good")}</div>
-    ${P.overTricks.length ? `<h4>Stiche, die du nicht wolltest</h4><p class="muted">Deine Ansage war schon erfüllt – diese Stiche haben Punkte gekostet.</p>
-      <div class="rv-list">${P.overTricks.map((t) => rvRow({ cls: "down", title: `Runde ${t.round} · Stich ${t.no}`, sub: `schon ${t.won - 1} von ${t.bid} – jetzt einer zu viel`,
-        mid: rvCard(t.cards.find((x) => x.p === 0).c, 30), spec: rvTrickSpec(t) })).join("")}</div>` : ""}
     <h4>Hier hätte die KI anders gespielt</h4>${rvMeter("Wie die KI", P.agree)}${aiRows(P.notable)}`;
 
   overlay(`<h2>${S.won ? "🏆 " : ""}Deine Partie im Rückblick</h2>
@@ -1807,6 +1866,9 @@ function showReview(back = null) {
   $("#rv-close").onclick = () => (back ? back() : closeOverlay());
   const ov = $("#overlay");
   ov.querySelectorAll(".rv-play[data-rp]").forEach((b) => (b.onclick = (e) => { e.stopPropagation(); showReplay(RV_LIST[+b.dataset.rp]); }));
+  ov.querySelectorAll(".rv-br .brh").forEach((h) => (h.onclick = () => {
+    const det = h.nextElementSibling; det.hidden = !det.hidden; h.parentElement.classList.toggle("open", !det.hidden);
+  }));
   ov.querySelectorAll(".rv-chart .tm").forEach((g) => g.addEventListener("click", () => { const s = mSpecs[+g.dataset.m]; if (s) showReplay(s); }));
   const animate = (root) => setTimeout(() => {
     root.querySelectorAll(".rfg").forEach((c) => { c.style.strokeDasharray = `${c.dataset.v} ${100 - c.dataset.v}`; });
@@ -1866,8 +1928,11 @@ function showReplay(spec) {
   document.body.appendChild(o);
   // Bühne passt sich schmalen Bildschirmen an
   const st = o.querySelector(".rp-stage");
-  const k = Math.min(1, (o.querySelector(".panel").clientWidth - 24) / SW);
-  st.style.transform = `scale(${k})`; st.style.marginBottom = `${(k - 1) * SH}px`; st.style.marginRight = `${(k - 1) * SW}px`;
+  const pn = o.querySelector(".panel"), pcs = getComputedStyle(pn);
+  const avail = pn.clientWidth - parseFloat(pcs.paddingLeft) - parseFloat(pcs.paddingRight);
+  const k = Math.min(1, avail / SW), ml = Math.max(0, (avail - SW * k) / 2);
+  st.style.transform = `scale(${k})`; st.style.marginBottom = `${(k - 1) * SH}px`;
+  st.style.marginLeft = `${ml}px`; st.style.marginRight = `${avail - SW - ml}px`;   // mittig, auch wenn verkleinert
   const close = () => o.remove();
   o.onclick = (e) => { if (e.target === o) close(); };
   o.querySelector("#rp-close").onclick = close;
