@@ -24,6 +24,13 @@ let speed = +store.get("wz-speed", 1) % 3;
 const OPP_NAMES = ["Berta", "Konrad", "Hilde", "Gustav", "Merlin"];
 const AVATAR_KEY = ["du", "berta", "konrad", "hilde", "gustav", null];
 const SEAT_COLORS = ["#c8372d", "#2f6fbd", "#1b9e77", "#7b52c4", "#c07a0c", "#d0508a"];
+// ------------------------------------------------------------------ Besucherzähler (GoatCounter, ohne Cookies)
+/** Ereignis zählen, z. B. „Wizard · Start · 4 Spieler · Schwer“ – im Dashboard unter streaker3.goatcounter.com */
+function track(...parts) {
+  try { const gc = window.goatcounter; if (gc && gc.count) gc.count({ path: parts.join(" · "), title: parts.join(" · "), event: true }); } catch (e) { /* Zähler blockiert */ }
+}
+const scoreBucket = (s, w = 50) => { const lo = Math.floor(s / w) * w; return `${lo} bis ${lo + w - 1} Punkte`; };
+const LV_TRACK = { leicht: "Leicht", mittel: "Mittel", schwer: "Schwer", profi: "Profi" };
 const LEVEL_NAME = { leicht: "Leicht", mittel: "Mittel", schwer: "Schwer", profi: "Schwer" };
 
 let G = null;            // Spielzustand (W.newGame)
@@ -1579,6 +1586,11 @@ function showResults() {
   $("#res-new").onclick = showStart;
   if ($("#res-review")) $("#res-review").onclick = () => showReview(showResults);
   $("#res-block").onclick = () => showBlock(showResults);
+  if (!showResults.done) {
+    const me = rk.find((r) => r.p === 0);
+    track("Wizard", "Ende", `${G.n} Spieler`, LV_TRACK[cfg.level] || cfg.level, `Platz ${me.place}`);
+    track("Wizard", "Punkte", `${G.n} Spieler`, scoreBucket(G.scores[0]));
+  }
   if (iWin && !showResults.done) { confetti(); Snd.play("fanfare"); FX.fireworks(7); }
   showResults.done = true;
 }
@@ -2057,6 +2069,9 @@ function startGame() {
   banner("Runde 1", `${nameOf(G.dealer)} ${isMe(G.dealer) ? "gibst" : "gibt"} – ${G.rounds} Runden insgesamt`, false, 1.8);
   if (G.trumpCard !== null && W.isZ(G.trumpCard)) toast(`Zauberer aufgedeckt – ${isMe(G.dealer) ? "du bestimmst" : `${G.names[G.dealer]} bestimmt`} den Trumpf.`);
   schedule();
+  const o = cfg.opts, extra = [o.pm1 && "Plus/minus Eins", o.hellsehen && "Hellsehen", o.verdeckt && "Verdeckter Tipp", o.geheim && "Geheime Vorhersage", o.zfrei && "Nach Zauberer frei"].filter(Boolean);
+  track("Wizard", "Start", `${cfg.n} Spieler`, LV_TRACK[cfg.level] || cfg.level);
+  track("Wizard", "Regeln", extra.length ? extra.join(" + ") : "Standard");
 }
 
 function resume(saved) {
@@ -2064,6 +2079,7 @@ function resume(saved) {
   cfg = saved.cfg;
   try { coach = JSON.parse(store.get("wz-coach", "null")); } catch (e) { coach = null; }
   bubbles = {}; tip = null; showResults.done = G.phase === "gameOver";
+  track("Wizard", "Weitergespielt", `Runde ${G.round} von ${G.rounds}`);
   closeOverlay();
   render();
   schedule();
