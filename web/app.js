@@ -1668,6 +1668,15 @@ function chartSVG() {
     <div class="legend">${G.names.map((nm, p) => `<span><i style="background:${SEAT_COLORS[p]}"></i>${nm}</span>`).join("")}</div>`;
 }
 
+/** Kasten im Endergebnis: gegen welche KI-Stufe und mit welchen Regeln gespielt wurde */
+function gameInfoHTML() {
+  const o = G.opts || {};
+  const rules = [o.pm1 && "Plus/minus Eins", o.hellsehen && "Hellsehen", o.verdeckt && "Verdeckter Tipp", o.geheim && "Geheime Vorhersage", o.zfrei && "Nach Zauberer frei"].filter(Boolean);
+  return `<div class="res-info">
+    <div><span>KI-Stufe</span><b>${LEVEL_NAME[cfg.level] || cfg.level}</b></div>
+    <div><span>Spieler</span><b>${G.n}</b></div>
+    <div class="wide"><span>Regeln</span><b>${rules.length ? rules.join(" · ") : "Standard (offizielle Regeln)"}</b></div></div>`;
+}
 function showResults() {
   if (!G) return;
   clearTimeout(botTimer);
@@ -1679,7 +1688,7 @@ function showResults() {
       <span class="num">${r.score}</span></div>`).join("");
   const tie = rk.filter((r) => r.place === 1).length > 1;
   overlay(`<h2>${iWin ? (tie ? "Geteilter Sieg!" : "Du gewinnst!") : `${G.names[rk[0].p]} gewinnt`}</h2>
-    <p class="sub">${LEVEL_NAME[cfg.level]} · ${G.n} Spieler${G.opts.pm1 ? " · Plus/minus Eins" : ""}${G.opts.hellsehen ? " · Hellsehen" : ""}${G.opts.verdeckt ? " · Verdeckter Tipp" : ""}${G.opts.geheim ? " · Geheime Vorhersage" : ""}${G.opts.zfrei ? " · Nach Zauberer frei" : ""}</p>
+    ${gameInfoHTML()}
     <div class="results">${rows}</div>
     ${chartSVG()}
     ${coach && coach.points.length > 3 ? `<button class="bigbtn" id="res-review">🔮 Deine Partie im Rückblick</button>` : ""}

@@ -2125,3 +2125,10 @@ body.startbg-on #overlay:has(.panel.start) { overflow-y: auto; overscroll-behavi
   .rv-head .rv-meter { grid-template-columns: 66px 1fr 38px; gap: 6px; font-size: 12px; }
   .rv-head .rv-meter b { display: block; margin: 0; font-size: 8px; white-space: nowrap; }
 }
+
+/* Endergebnis: KI-Stufe und Regeln */
+.res-info { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0 14px; text-align: left; }
+.res-info > div { background: var(--px-bg2); border: 2px solid var(--px-edge); border-radius: 7px; padding: 6px 10px; display: flex; flex-direction: column; gap: 3px; }
+.res-info .wide { grid-column: 1 / -1; }
+.res-info span { font: 400 8px/1.2 "Press Start 2P", monospace; color: var(--ink-soft); text-transform: uppercase; }
+.res-info b { font-size: 15px; color: #f4ead2; font-weight: 600; }
