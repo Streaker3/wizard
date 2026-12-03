@@ -234,7 +234,9 @@
     // „Schwer“: trainiertes Netz (web/models/wizard_ki.*), sonst Rückfall auf „Mittel“ (Simulation)
     if (level === "schwer" || level === "profi") {
       const NN = root.NN;
-      if (NN && NN.ready && (s.phase === "trump" || s.phase === "bid" || s.phase === "play")) return NN.decide(s, p);
+      // Hellsehen, Runde 1: Das Netz kennt die Variante nicht (es sähe die eigene Karte) – Ansage und Trumpfwahl wie „Mittel“
+      const hell = s.opts && s.opts.hellsehen && s.round === 1 && (s.phase === "trump" || s.phase === "bid");
+      if (!hell && NN && NN.ready && (s.phase === "trump" || s.phase === "bid" || s.phase === "play")) return NN.decide(s, p);
       level = "mittel";
     }
     const rnd = seed === null ? Math.random : mulberry(seed);

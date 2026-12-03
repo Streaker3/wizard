@@ -81,6 +81,8 @@
   /** Vor einer eigenen Entscheidung: was hätte die KI getan? */
   function before(d, G, action) {
     if (!NN.ready || G.toAct !== ME || !["bid", "play", "trump"].includes(action.type)) return;
+    // Hellsehen, Runde 1: du kennst deine Karte nicht – das Netz schon; kein fairer Vergleich
+    if (G.opts && G.opts.hellsehen && G.round === 1 && action.type !== "play") return;
     const mask = NN.legalMask(G);
     const prob = softmax(NN.forward(NN.observe(G, ME)).logits, mask);
     let top = -1;
