@@ -1292,9 +1292,11 @@ async function autoFinish() {
   render();
   schedule();   // zeigt das Endergebnis
 }
+const SECRET_SKIP = false;   // auf true setzen, um den Doppeltipp wieder einzuschalten
 (() => {
   let last = 0;
   const hit = (e) => {
+    if (!SECRET_SKIP) return;
     if (!e.target.closest || !e.target.closest("#plaque")) return;
     const now = Date.now();
     if (now - last < 380) { last = 0; autoFinish(); } else last = now;
