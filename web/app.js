@@ -30,8 +30,9 @@ function track(...parts) {
   try { const gc = window.goatcounter; if (gc && gc.count) gc.count({ path: parts.join(" · "), title: parts.join(" · "), event: true }); } catch (e) { /* Zähler blockiert */ }
 }
 const scoreBucket = (s, w = 50) => { const lo = Math.floor(s / w) * w; return `${lo} bis ${lo + w - 1} Punkte`; };
-const LV_TRACK = { leicht: "Leicht", mittel: "Mittel", schwer: "Schwer", profi: "Profi" };
-const LEVEL_NAME = { leicht: "Leicht", mittel: "Mittel", schwer: "Schwer", profi: "Schwer" };
+const LV_TRACK = { leicht: "Leicht", mittel: "Mittel", schwer: "Schwer", profi: "Profi", unmoeglich: "Unmöglich" };
+const LEVEL_NAME = { leicht: "Leicht", mittel: "Mittel", schwer: "Schwer", profi: "Schwer", unmoeglich: "Unmöglich" };
+const LV_HINT = "Alle Computergegner spielen als Team gegen dich: Wer gerade vorne liegt, ist Kapitän, die anderen helfen ihm. Deine Karten sehen sie nicht.";
 
 let G = null;            // Spielzustand (W.newGame)
 let cfg = null;          // { name, n, level, opts }
@@ -2105,7 +2106,8 @@ function showStart() {
       <div class="seg" id="in-n">${[3, 4, 5, 6].map((n) => `<button data-n="${n}" class="${startOpts.n === n ? "on" : ""}">${n}</button>`).join("")}</div>
     </label>
     <label>Gegner
-      <div class="seg" id="in-level">${["leicht", "mittel", "schwer"].map((l) => `<button data-l="${l}" class="${startOpts.level === l ? "on" : ""}">${LEVEL_NAME[l]}</button>`).join("")}</div>
+      <div class="seg" id="in-level">${["leicht", "mittel", "schwer", "unmoeglich"].map((l) => `<button data-l="${l}" class="${startOpts.level === l ? "on" : ""}">${LEVEL_NAME[l]}</button>`).join("")}</div>
+      <div class="lv-hint" id="lv-hint"${startOpts.level === "unmoeglich" ? "" : " hidden"}>${LV_HINT}</div>
     </label>
     <details class="st-vars" id="st-vars"><summary>Varianten <span id="v-count"></span></summary>
     <div class="chk-wrap">
@@ -2151,6 +2153,7 @@ function showStart() {
   document.querySelectorAll("#in-level button").forEach((b) => (b.onclick = () => {
     startOpts.level = b.dataset.l;
     document.querySelectorAll("#in-level button").forEach((x) => x.classList.toggle("on", x === b));
+    document.getElementById("lv-hint").hidden = startOpts.level !== "unmoeglich";
     upd();
   }));
   $("#btn-start").onclick = () => {
@@ -2357,6 +2360,7 @@ function fxGallery() {
 bindMenu();
 // trainierte KI laden (falls exportiert), dann Startmenü neu zeichnen (Stufe „Schwer“)
 NN.load().then(() => { if (NN.ready && !G && document.querySelector(".panel.start")) showStart(); });
+NN.loadTeam().then(() => { if (NN.teamReady && !G && document.querySelector(".panel.start")) showStart(); });
 FX.init($("#stage"));
 StartBG.init();
 BG.init($("#stage"));

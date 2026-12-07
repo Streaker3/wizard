@@ -214,6 +214,86 @@
     return { card: best, ev: reps.map((c) => ({ c, ev: sum.get(c) / samples })) };
   }
 
+
+  // ---------------------------------------------------------------- „Unmöglich“ ohne Team-Netz: Kapitän + Helfer
+  // Kapitän = KI mit den meisten Punkten (spielt wie „Schwer“). Die anderen KIs wählen per Simulation den Zug mit dem
+  // größten Vorsprung des Kapitäns vor Sitz H (dir): −10 für den Kapitän ist okay, wenn du dafür −50 bekommst.
+  function captainOf(s, H) {
+    let c = -1;
+    for (let q = 0; q < s.n; q++) if (q !== H && (c < 0 || s.scores[q] > s.scores[c])) c = q;
+    return c;
+  }
+  function helperCard(p, H, hand, trickPC, trump, bids, won, rnd, zf) {
+    const trick = trickPC.map((t) => t.c);
+    const legal = legalFrom(hand, trick, zf);
+    if (legal.length === 1) return legal[0];
+    if (trick.length && trickPC[winnerIdx(trick, trump)].p === H) {
+      const byStr = legal.slice().sort((a, b) => strength(a, trump) - strength(b, trump));
+      const wins = [], loses = [];
+      for (const c of byStr) { const cs = trick.concat(c); (winnerIdx(cs, trump) === cs.length - 1 ? wins : loses).push(c); }
+      if (won[H] < bids[H] && wins.length) { const nz = wins.filter((c) => !isZ(c)); return nz.length ? nz[0] : wins[0]; }
+      if (won[H] >= bids[H] && loses.length) return loses[loses.length - 1];
+    }
+    return heuristicCard(hand, trick, trump, bids[p], won[p], rnd, zf);
+  }
+  function teamRollout(view, H, cap, hands, bids, firstCard, rnd) {
+    const n = view.n, trump = view.trump, won = view.won.slice();
+    let trick = view.trick.map((t) => ({ ...t }));
+    let p = trick.length ? (trick[trick.length - 1].p + 1) % n : view.leaderNext;
+    let forced = firstCard, guard = 0;
+    while (guard++ < 200) {
+      if (trick.length === n) {
+        const w = trick[winnerIdx(trick.map((t) => t.c), trump)].p;
+        won[w]++; trick = []; p = w;
+        if (!hands[w].length) break;
+      }
+      const h = hands[p];
+      if (!h.length) break;
+      let c;
+      if (forced != null && p === view.me) { c = forced; forced = null; }
+      else if (p === H || p === cap) c = heuristicCard(h, trick.map((t) => t.c), trump, bids[p], won[p], rnd, view.zfrei);
+      else c = helperCard(p, H, h, trick, trump, bids, won, rnd, view.zfrei);
+      h.splice(h.indexOf(c), 1);
+      trick.push({ p, c });
+      p = (p + 1) % n;
+    }
+    return won;
+  }
+  function helperDecide(s, p, H, rnd) {
+    const view = W.viewFor(s, p), cap = captainOf(s, H);
+    const margin = (bids, won) => roundScore(bids[cap], won[cap]) - roundScore(bids[H], won[H]);
+    if (s.phase === "bid") {
+      const allowed = W.legalBids(s);
+      const samples = Math.max(12, Math.min(90, Math.round(1600 / (s.round + 1))));
+      const v2 = { ...view, leaderNext: leaderOf(view), trick: [] };
+      const sum = new Map(allowed.map((b) => [b, 0]));
+      for (let k = 0; k < samples; k++) {
+        const hands = determinize(view, rnd), base = guessBids(view, hands);
+        for (const b of allowed) {
+          const bids = base.slice(); bids[p] = b;
+          sum.set(b, sum.get(b) + margin(bids, teamRollout(v2, H, cap, hands.map((h) => h.slice()), bids, null, rnd)));
+        }
+      }
+      let best = allowed[0];
+      for (const b of allowed) if (sum.get(b) > sum.get(best)) best = b;
+      return { type: "bid", n: best };
+    }
+    const hand = s.hands[p], legal = legalFrom(hand, s.trick.map((t) => t.c), s.opts.zfrei);
+    if (legal.length === 1) return { type: "play", card: legal[0] };
+    const reps = [], seen = new Set();
+    for (const c of legal) { const k = isZ(c) ? "Z" : isN(c) ? "N" : c; if (!seen.has(k)) { seen.add(k); reps.push(c); } }
+    const samples = Math.max(8, Math.min(80, Math.round(2400 / (legal.length * (hand.length * s.n + 4)))));
+    const v2 = { ...view, leaderNext: s.trick.length ? null : p };
+    const sum = new Map(reps.map((c) => [c, 0]));
+    for (let k = 0; k < samples; k++) {
+      const hands = determinize(view, rnd), bids = guessBids(view, hands);
+      for (const c of reps) sum.set(c, sum.get(c) + margin(bids, teamRollout(v2, H, cap, hands.map((h) => h.slice()), bids, c, rnd)));
+    }
+    let best = reps[0];
+    for (const c of reps) if (sum.get(c) > sum.get(best)) best = c;
+    return { type: "play", card: best };
+  }
+
   // ---------------------------------------------------------------- Öffentliche Schnittstelle
 
   const LEVELS = {
@@ -231,6 +311,16 @@
   }
 
   function decide(s, p, level = "mittel", seed = null) {
+    // „Unmöglich“: Team-Netz (web/models/wizard_team.*) – alle KIs gegen Sitz 0 (dich); sonst wie „Schwer“
+    if (level === "unmoeglich") {
+      const NN = root.NN;
+      const hell = s.opts && s.opts.hellsehen && s.round === 1 && (s.phase === "trump" || s.phase === "bid");
+      if (!hell && NN && NN.teamReady && (s.phase === "trump" || s.phase === "bid" || s.phase === "play")) return NN.decideTeam(s, p, 0);
+      // ohne Team-Netz: Kapitän spielt wie „Schwer“, die anderen helfen per Simulation
+      if (p !== captainOf(s, 0) && (s.phase === "bid" || s.phase === "play") && !(hell && s.phase === "bid"))
+        return helperDecide(s, p, 0, seed === null ? Math.random : mulberry(seed));
+      level = "schwer";
+    }
     // „Schwer“: trainiertes Netz (web/models/wizard_ki.*), sonst Rückfall auf „Mittel“ (Simulation)
     if (level === "schwer" || level === "profi") {
       const NN = root.NN;

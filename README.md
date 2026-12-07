@@ -17,6 +17,9 @@ python3 server.py        # -> http://localhost:8766
 Das Spiel läuft komplett im Browser. Der Spielstand wird im Browser gespeichert, nach dem Neuladen kann man weiterspielen.
 
 - 3–6 Spieler (du + 2–5 Computergegner), Gegnerstärke Leicht (Faustregeln) / Mittel (Simulation) / Schwer (trainierte KI)
+  / Unmöglich (alle KIs als Team gegen dich: die KI mit den meisten Punkten ist Kapitän und spielt wie Schwer, die anderen
+  wählen per Simulation den Zug mit dem größten Vorsprung des Kapitäns vor dir – ohne deine Karten zu sehen).
+  Ein trainiertes Team-Netz (`train_team.py`, Export als `wizard_team`) würde automatisch genutzt, war im Test aber schwächer.
 - Varianten aus der offiziellen Anleitung: **Plus/minus Eins**, **Hellsehen**
 - Block der Wahrheit (Taste `B`), Spielverlauf, Regeln, letzter Stich, Tempo, Ton
 - 💡 „Was würde die KI tun?“ zeigt die Ansage bzw. Karte der starken KI

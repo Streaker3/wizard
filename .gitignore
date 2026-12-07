@@ -4,6 +4,7 @@ __pycache__/
 .DS_Store
 # Training: Zwischenstände und Protokolle bleiben lokal (das fertige Netz liegt in web/models)
 checkpoints/
+checkpoints_team/
 runs/
 runs_train.log
 # Rohbilder der Kartenmotive (die fertigen Bilder liegen in web/assets)

@@ -139,8 +139,44 @@
 
   /** Aktion der trainierten KI (greedy oder mit Temperatur) im Format von W.act */
   function decide(G, p, temperature = 0) {
-    const { logits } = forward(observe(G, p));
-    const m = legalMask(G);
+    return pick(forward(observe(G, p)).logits, legalMask(G), temperature);
+  }
+
+  // ------------------------------------------------------------------ Stufe „Unmöglich“ (Team gegen dich)
+  // Eigenes Netz (models/wizard_team.*, train_team.py): gleiche Beobachtung + wer das Ziel und wer der Kapitän ist.
+  let tnet = null;
+  function captainOf(G, target) {
+    let c = -1;
+    for (let q = 0; q < G.n; q++) if (q !== target && (c < 0 || G.scores[q] > G.scores[c])) c = q;
+    return c;
+  }
+  function observeTeam(G, p, target) {
+    const base = observe(G, p), o = new Float32Array(OBS + 2 * MAXS + 2);
+    o.set(base);
+    const cap = captainOf(G, target), n = G.n;
+    o[OBS + (target - p + n) % n] = 1;
+    o[OBS + MAXS + (cap - p + n) % n] = 1;
+    o[OBS + 2 * MAXS] = (G.scores[cap] - G.scores[target]) / 300;
+    o[OBS + 2 * MAXS + 1] = cap === p ? 1 : 0;
+    return o;
+  }
+  async function loadTeam(base = "models/") {
+    try {
+      const meta = await (await fetch(`${base}wizard_team.json`, { cache: "no-store" })).json();
+      const buf = await (await fetch(`${base}wizard_team.bin`, { cache: "no-store" })).arrayBuffer();
+      const keep = net;
+      tnet = setWeights(meta, buf);
+      net = keep;
+      return tnet;
+    } catch (e) { tnet = null; return null; }
+  }
+  function decideTeam(G, p, target = 0) {
+    const keep = net;
+    net = tnet;
+    try { return pick(forward(observeTeam(G, p, target)).logits, legalMask(G), 0); } finally { net = keep; }
+  }
+
+  function pick(logits, m, temperature) {
     let best = -1, bv = -Infinity;
     if (temperature > 0) {
       const xs = [];
@@ -159,7 +195,8 @@
     return { type: "play", card: best - A_CARD };
   }
 
-  const NN = { observe, legalMask, setWeights, load, forward, decide, OBS, get ready() { return !!net; }, get meta() { return net && net.meta; } };
+  const NN = { observe, observeTeam, captainOf, legalMask, setWeights, load, loadTeam, forward, decide, decideTeam, OBS,
+    get teamReady() { return !!tnet; }, get ready() { return !!net; }, get meta() { return net && net.meta; } };
   if (typeof module !== "undefined" && module.exports) module.exports = NN;
   else root.NN = NN;
 })(typeof window !== "undefined" ? window : globalThis);

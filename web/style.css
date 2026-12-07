@@ -2132,3 +2132,11 @@ body.startbg-on #overlay:has(.panel.start) { overflow-y: auto; overscroll-behavi
 .res-info .wide { grid-column: 1 / -1; }
 .res-info span { font: 400 8px/1.2 "Press Start 2P", monospace; color: var(--ink-soft); text-transform: uppercase; }
 .res-info b { font-size: 15px; color: #f4ead2; font-weight: 600; }
+
+/* Stufe „Unmöglich“: Erklärung unter der Gegner-Auswahl */
+.lv-hint { grid-column: 2; margin-top: 6px; font-size: 12.5px; line-height: 1.35; opacity: .85; font-weight: 400; }
+#in-level { flex-wrap: wrap; row-gap: 10px; min-width: 0; }
+#in-level button { min-width: 0; }
+#in-level button[data-l="unmoeglich"] { flex-basis: 100%; }
+#in-level button[data-l="unmoeglich"]:not(.on) { color: #ff8a7a; }
+.lv-hint[hidden] { display: none; }
