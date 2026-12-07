@@ -2107,7 +2107,6 @@ function showStart() {
     </label>
     <label>Gegner
       <div class="seg" id="in-level">${["leicht", "mittel", "schwer", "unmoeglich"].map((l) => `<button data-l="${l}" class="${startOpts.level === l ? "on" : ""}">${LEVEL_NAME[l]}</button>`).join("")}</div>
-      <div class="lv-hint" id="lv-hint"${startOpts.level === "unmoeglich" ? "" : " hidden"}>${LV_HINT}</div>
     </label>
     <details class="st-vars" id="st-vars"><summary>Varianten <span id="v-count"></span></summary>
     <div class="chk-wrap">
@@ -2153,7 +2152,6 @@ function showStart() {
   document.querySelectorAll("#in-level button").forEach((b) => (b.onclick = () => {
     startOpts.level = b.dataset.l;
     document.querySelectorAll("#in-level button").forEach((x) => x.classList.toggle("on", x === b));
-    document.getElementById("lv-hint").hidden = startOpts.level !== "unmoeglich";
     upd();
   }));
   $("#btn-start").onclick = () => {
