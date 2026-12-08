@@ -23,6 +23,12 @@ Das Spiel läuft komplett im Browser. Der Spielstand wird im Browser gespeichert
 - Varianten aus der offiziellen Anleitung: **Plus/minus Eins**, **Hellsehen**
 - Block der Wahrheit (Taste `B`), Spielverlauf, Regeln, letzter Stich, Tempo, Ton
 - 💡 „Was würde die KI tun?“ zeigt die Ansage bzw. Karte der starken KI
+- **Trainingsmodus (geheim):** 5× schnell aufs Wizard-Logo tippen → Farbwelle, Lila und Gold tauschen. Jede Ansage und
+  Karte wird erst nach dem KI-Vergleich ausgeführt: Karten-Rechnung (Faustregel), Simulation (Ø Punkte je Möglichkeit),
+  trainierte KI, Begründung – dann eigene Wahl oder KI-Wahl nehmen. Am Ende ein Trainings-Kasten. Code: `web/js/train.js`
+- **Klang:** `web/js/sound.js` – Effekte und interaktive Musik, alles per WebAudio erzeugt. Die Musik wird mit jeder
+  Runde voller, wechselt bei knapper Lage nach Moll (Herzschlag-Bass), dämpft bei verlorener Ansage, gespielte Karten
+  erklingen als Töne im Takt. Zum Reinhören: `web/music-test.html`
 - Handy hochkant hat eine eigene Anordnung
 
 ## Regeln (Kurzfassung)

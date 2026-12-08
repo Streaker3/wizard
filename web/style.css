@@ -2147,3 +2147,103 @@ body.startbg-on #overlay:has(.panel.start) { overflow-y: auto; overscroll-behavi
 @keyframes dkBlind { 0%, 100% { opacity: .9; } 50% { opacity: .35; } }
 .dk-blindinfo { max-width: 34em; margin-left: auto; margin-right: auto; }
 @media (prefers-reduced-motion: reduce) { .dk-blind .dk { animation: none; opacity: .6; } }
+
+/* ======================================================================================
+   TRAININGSMODUS (geheim: 5× aufs Logo) – Farbtausch Lila ↔ Gold, KI-Vergleich, Welle
+   ====================================================================================== */
+body.training {
+  --px-bg: #2b2210; --px-bg2: #382c12; --px-edge: #7d6020; --px-edge2: #c8962a;
+  --px-gold: #b49cff; --px-gold-d: #6f55cf;
+  --px-violet: #c8962a; --px-violet-d: #5c4510;
+}
+body.training #startbg { filter: hue-rotate(150deg) saturate(1.15); }
+body.training #bg { filter: sepia(.9) saturate(2.3) hue-rotate(-16deg) brightness(.95); }
+body.training .logo { filter: hue-rotate(210deg) saturate(1.1); }
+body.training::after {
+  content: "TRAINING"; position: fixed; z-index: 3000; pointer-events: none;
+  top: calc(env(safe-area-inset-top, 0px) + 6px); left: 50%; transform: translateX(-50%);
+  font: 600 11px/1 "Press Start 2P", monospace; letter-spacing: .08em; color: #1b1406;
+  background: #c8962a; padding: 5px 8px 4px; border-radius: 4px; box-shadow: 0 3px 0 #5c4510, 0 5px 0 rgba(0,0,0,.4);
+}
+
+/* Farbwelle beim Umschalten: Kreis wächst vom Logo aus, Ring läuft vorneweg */
+#trainwave { position: fixed; inset: 0; z-index: 2000; pointer-events: none; }
+#trainwave::before {
+  content: ""; position: absolute; inset: 0;
+  -webkit-backdrop-filter: sepia(.85) saturate(2.4) hue-rotate(-14deg) brightness(1.05); backdrop-filter: sepia(.85) saturate(2.4) hue-rotate(-14deg) brightness(1.05);
+  clip-path: circle(0 at var(--x) var(--y));
+  animation: twFill .62s cubic-bezier(.3,.6,.4,1) forwards, twFade .25s .62s linear forwards;
+}
+#trainwave.off::before { -webkit-backdrop-filter: hue-rotate(-150deg) saturate(1.1); backdrop-filter: hue-rotate(-150deg) saturate(1.1); }
+#trainwave::after {
+  content: ""; position: absolute; left: var(--x); top: var(--y); width: 0; height: 0;
+  transform: translate(-50%, -50%); border-radius: 50%;
+  border: 7px solid #ffe28a; box-shadow: 0 0 22px 6px rgba(255, 214, 110, .55), inset 0 0 18px 4px rgba(255, 214, 110, .45);
+  animation: twRing .9s cubic-bezier(.3,.6,.4,1) forwards;
+}
+#trainwave.off::after { border-color: #b49cff; box-shadow: 0 0 22px 6px rgba(160, 130, 255, .55), inset 0 0 18px 4px rgba(160, 130, 255, .45); }
+@keyframes twFill { to { clip-path: circle(150vmax at var(--x) var(--y)); } }
+@keyframes twFade { to { opacity: 0; } }
+@keyframes twRing { 0% { width: 0; height: 0; opacity: 1; } 80% { opacity: .9; } 100% { width: 320vmax; height: 320vmax; opacity: 0; } }
+
+/* KI-Vergleich: Blatt oben, damit die Hand unten sichtbar bleibt */
+#trainsheet { display: none; position: fixed; z-index: 900; left: 50%; transform: translateX(-50%);
+  top: calc(env(safe-area-inset-top, 0px) + 34px); width: min(560px, 94vw); max-height: min(64vh, 620px); overflow: auto;
+  background: var(--px-bg); border: 3px solid var(--px-edge2); border-radius: 10px; color: var(--px-text);
+  box-shadow: 0 6px 0 var(--px-shadow), 0 14px 30px rgba(0,0,0,.55); -webkit-overflow-scrolling: touch; }
+#trainsheet.show { display: block; animation: trIn .22s steps(5); }
+@keyframes trIn { from { transform: translate(-50%, -14px); opacity: 0; } }
+.tr-in { padding: 10px 12px 12px; font-size: 14px; line-height: 1.35; }
+.tr-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.tr-head h3 { margin: 0; font-size: 16px; color: var(--px-gold); }
+.tr-head .round { width: 30px; height: 30px; min-height: 0; padding: 0; font-size: 14px; }
+#trainsheet section { margin-top: 10px; }
+#trainsheet h4 { margin: 0 0 5px; font-size: 13px; color: var(--px-gold); }
+#trainsheet h4 small { color: var(--px-text); opacity: .65; font-weight: 400; margin-left: 4px; }
+.tr-vs, .tr-cards { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 8px; border-radius: 8px;
+  background: var(--px-bg2); border: 2px solid var(--px-edge); }
+.tr-vs.ok, .tr-cards.ok { border-color: #3fa66a; }
+.tr-vs.diff, .tr-cards.diff { border-color: #e0a83a; }
+.tr-vs span { font-size: 15px; } .tr-vs b { font-size: 26px; margin-left: 4px; color: var(--px-gold); }
+.tr-vs em, .tr-cards em { font-style: normal; color: #6fdc98; font-size: 13px; }
+.tr-cards > div { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; }
+.tr-why { margin: 8px 0 0; } .tr-why b { color: var(--px-gold); }
+.tr-loss { margin-top: 6px; padding: 5px 8px; border-radius: 6px; background: rgba(224,168,58,.15); }
+.tr-loss.ok { background: rgba(63,166,106,.15); }
+.tr-notes { margin: 8px 0 0; padding-left: 18px; font-size: 13px; opacity: .9; }
+.tr-calc { display: grid; gap: 2px; }
+.tr-row { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 6px; padding: 2px 0; border-bottom: 1px dashed rgba(255,255,255,.08); }
+.tr-row.ex, .tr-row.sum { grid-template-columns: 1fr auto; }
+.tr-row.sum { border-bottom: 0; border-top: 2px solid var(--px-edge); margin-top: 3px; padding-top: 4px; color: var(--px-gold); }
+.tr-row .tn small { display: block; font-size: 11px; opacity: .6; }
+.tr-row .tn em { font-style: normal; font-size: 10px; padding: 0 4px; border-radius: 3px; background: var(--px-gold); color: #16132a; margin-left: 3px; }
+.tr-row .tc .rv-c { margin: 0; }
+.tr-bars { display: grid; gap: 4px; }
+.tr-bar { display: grid; grid-template-columns: minmax(28px, auto) 1fr 44px; align-items: center; gap: 8px; font-size: 13px; }
+.tr-bar .tl { display: flex; align-items: center; gap: 5px; white-space: nowrap; font-weight: 600; }
+.tr-bar .tl .rv-c { margin: 0; } .tr-bar .tcn { font-weight: 400; font-size: 12px; }
+.tr-bar .tb { height: 12px; background: rgba(255,255,255,.07); border-radius: 3px; overflow: hidden; }
+.tr-bar .tb i { display: block; height: 100%; background: var(--px-edge2); }
+.tr-bar.best .tb i { background: #3fa66a; }
+.tr-bar.mine { outline: 2px solid var(--px-gold); outline-offset: 2px; border-radius: 3px; }
+.tr-bar b { text-align: right; }
+.tr-nn { display: flex; flex-wrap: wrap; gap: 6px; }
+.tr-nn span { padding: 3px 8px; border-radius: 12px; background: var(--px-bg2); border: 2px solid var(--px-edge); font-size: 13px; }
+.tr-nn span.mine { border-color: var(--px-gold); }
+.tr-btns { display: flex; gap: 8px; margin: 12px -12px -12px; padding: 10px 12px 12px; position: sticky; bottom: -12px;
+  background: linear-gradient(transparent, var(--px-bg) 14px); }
+.tr-btns .btn { flex: 1; min-height: 44px; }
+
+/* Ergebnis: Trainings-Kasten */
+.res-train { margin: 8px 0; padding: 8px 10px; border: 2px solid var(--px-edge2); border-radius: 8px; background: var(--px-bg2); }
+.res-train h4 { margin: 0 0 6px; color: var(--px-gold); }
+.rt-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
+.rt-grid b { display: block; font-size: 18px; color: var(--px-gold); } .rt-grid span { font-size: 11px; opacity: .8; }
+.rt-worst { margin-top: 8px; font-size: 13px; } .rt-worst > span { opacity: .7; font-size: 12px; }
+.rt-worst b { color: #ff8a7a; margin-left: 4px; }
+@media (max-width: 520px) { .rt-grid { grid-template-columns: repeat(2, 1fr); } }
+.tr-trick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; font-size: 12px; }
+.tr-trick > div { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.tr-trick > div small { font-size: 10px; opacity: .75; }
+.tr-trick .rv-c { margin: 0; }
+.tr-trick .need { margin-left: auto; padding: 3px 7px; border-radius: 10px; background: var(--px-bg2); border: 2px solid var(--px-edge); }

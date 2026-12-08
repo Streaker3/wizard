@@ -238,59 +238,40 @@ function avatarHTML(p) {
   return `<div class="avatar" style="background-image:url(assets/avatar_${k}.webp)"></div>`;
 }
 
-// ------------------------------------------------------------------ Ton
+// ------------------------------------------------------------------ Ton (Effekte + interaktive Musik: js/sound.js)
+const MVOL = { leise: 0.3, mittel: 0.55, laut: 0.85 };
+let musicVol = store.get("wz-mvol", "mittel");
+Sound.on = store.get("wz-sound", "1") !== "0";
+Music.vol = MVOL[musicVol] || 0.55;
+Music.on = store.get("wz-music", "1") !== "0";
 const Snd = {
-  ctx: null,
-  on: store.get("wz-sound", "1") !== "0",
-  init() { if (!this.ctx) try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { this.ctx = null; } },
-  tone(f0, dur, { type = "sine", vol = 0.12, at = 0, f1 = null } = {}) {
-    const c = this.ctx, t = c.currentTime + at;
-    const o = c.createOscillator(), g = c.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(f0, t);
-    if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(c.destination);
-    o.start(t); o.stop(t + dur + 0.05);
-  },
-  noise(dur, { vol = 0.2, at = 0, hp = 1800 } = {}) {
-    const c = this.ctx, t = c.currentTime + at;
-    const buf = c.createBuffer(1, Math.ceil(c.sampleRate * dur), c.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
-    const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-    src.buffer = buf; f.type = "highpass"; f.frequency.value = hp; g.gain.value = vol;
-    src.connect(f); f.connect(g); g.connect(c.destination);
-    src.start(t);
-  },
-  play(name) {
-    if (!this.on || FAST) return;
-    this.init();
-    if (!this.ctx) return;
-    if (this.ctx.state === "suspended") this.ctx.resume();
-    const T = this;
-    ({
-      card: () => T.noise(0.07, { vol: 0.22 }),
-      deal: () => { for (let i = 0; i < 5; i++) T.noise(0.05, { vol: 0.13, at: i * 0.07 }); },
-      tick: () => T.tone(880, 0.06, { type: "square", vol: 0.035 }),
-      trick: () => [784, 1047].forEach((f, i) => T.tone(f, 0.18, { type: "triangle", vol: 0.07, at: i * 0.08 })),
-      mytrick: () => [1047, 1319, 1568].forEach((f, i) => T.tone(f, 0.22, { vol: 0.08, at: i * 0.07 })),
-      wizard: () => [523, 784, 1047, 1568, 2093].forEach((f, i) => T.tone(f, 0.4, { vol: 0.05, at: i * 0.05 })),
-      jester: () => [600, 450, 700].forEach((f, i) => T.tone(f, 0.12, { type: "square", vol: 0.03, at: i * 0.09 })),
-      good: () => [523, 659, 784, 1047].forEach((f, i) => T.tone(f, 0.25, { type: "triangle", vol: 0.1, at: i * 0.1 })),
-      bad: () => [392, 330, 262].forEach((f, i) => T.tone(f, 0.3, { type: "triangle", vol: 0.08, at: i * 0.16 })),
-      fanfare: () => [392, 523, 659, 784, 1047].forEach((f, i) => T.tone(f, 0.28, { type: "triangle", vol: 0.09, at: i * 0.11 })),
-      err: () => T.tone(220, 0.2, { type: "sawtooth", vol: 0.05, f1: 160 }),
-      stamp: () => { T.tone(150, 0.2, { type: "triangle", vol: 0.3, f1: 90 }); T.noise(0.07, { vol: 0.25, hp: 300 }); },
-    }[name] || (() => {}))();
-  },
+  get on() { return Sound.on; },
+  set on(v) { Sound.on = v; },
+  init() { Sound.init(); },
+  play(name) { if (!FAST) Sound.play(name); },
 };
+// Ton darf auf dem iPhone erst nach einer Berührung starten
+document.addEventListener("pointerdown", () => { if (Sound.on || Music.on) Sound.init(); if (Music.on) Music.start(); }, true);
+/** Spielzustand für die Musik: Runde, Spannung (auf Kurs / knapp / verloren), du bist dran, Training, dunkel */
+function musicState() {
+  if (!G || $(".panel.start")) return { menu: true, training: TRAIN };
+  const s = { menu: false, round: G.round, rounds: G.rounds, training: TRAIN, tension: "ok",
+    myTurn: G.toAct === 0 && (G.phase === "play" || G.phase === "bid") };
+  s.dark = (cfg && cfg.level === "unmoeglich") || Math.max(...G.scores.slice(1)) - G.scores[0] > 100;
+  if ((G.phase === "play" || G.phase === "trickDone") && G.bids[0] !== null) {
+    const need = G.bids[0] - G.won[0];
+    const left = G.hands[0].length + (G.phase === "play" && G.trick.some((t) => t.p === 0) ? 1 : 0);
+    const strong = G.hands[0].some((c) => W.isZ(c) || (G.trump !== null && c < 52 && W.suitOf(c) === G.trump && W.valueOf(c) >= 11));
+    if (need < 0 || need > left) s.tension = "lost";
+    else if ((need > 0 && need >= left) || (need === 0 && strong && left > 0)) s.tension = "tight";
+  }
+  return s;
+}
 
 // ------------------------------------------------------------------ Darstellung
 function render() {
   if (!G) return;
+  Music.setState(musicState());
   renderSeats();
   renderCenter();
   // erst die untere Leiste (Hand bestimmt ihre Höhe), dann Stich und Ansage-Tafel, die über ihr enden müssen
@@ -1189,6 +1170,167 @@ function tipLine() {
 }
 const fmtEv = (v) => `${v >= 0 ? "+" : ""}${Math.round(v)} Punkte`;
 
+// ------------------------------------------------------------------ Trainingsmodus (geheim: 5× aufs Logo tippen)
+// Deine Ansage bzw. Karte wird erst nach dem KI-Vergleich ausgeführt: was die KI täte, warum, und was es kostet.
+let TRAIN = store.get("wz-train", "0") === "1";
+let trainPass = false;     // true, während die bestätigte Aktion ausgeführt wird
+let trainOpen = null;      // { action, data }
+document.body.classList.toggle("training", TRAIN);
+
+function trainNeeded(a) {
+  if (a.type === "bid") return true;
+  if (a.type === "play") return W.legal(G, 0).length > 1;
+  return false;
+}
+const tFmt = (v, d = 1) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
+const tPts = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(Math.round(v))}`;
+function tBars(items, labelOf, best, mine) {
+  const vals = items.map((x) => x.ev);
+  const lo = Math.min(0, ...vals), hi = Math.max(1, ...vals);
+  return `<div class="tr-bars">${items.map((x) => {
+    const w = Math.max(3, Math.round(((x.ev - lo) / (hi - lo)) * 100));
+    const cls = [x.key === best ? "best" : "", x.key === mine ? "mine" : ""].join(" ");
+    return `<div class="tr-bar ${cls}"><span class="tl">${labelOf(x)}</span><span class="tb"><i style="width:${w}%"></i></span><b>${tPts(x.ev)}</b></div>`;
+  }).join("")}</div>`;
+}
+function trainSheet(html) {
+  let sh = $("#trainsheet");
+  if (!sh) { sh = el("div", "", ""); sh.id = "trainsheet"; document.body.appendChild(sh); }
+  sh.innerHTML = `<div class="tr-in">${html}</div>`;
+  sh.classList.add("show");
+  return sh;
+}
+function trainClose() {
+  trainOpen = null;
+  const sh = $("#trainsheet");
+  if (sh) { sh.classList.remove("show"); sh.innerHTML = ""; }
+}
+function trainGate(action) {
+  trainOpen = { action, data: null };
+  if (action.type === "play") { handSel = action.card; applySel(); }
+  trainSheet(`<div class="tr-head"><h3>🎓 KI-Vergleich</h3></div><div class="waiting">KI rechnet<span class="dots"></span></div>`);
+  setTimeout(() => {
+    if (!trainOpen || trainOpen.action !== action || !G) return;
+    try {
+      trainOpen.data = action.type === "bid" ? Train.explainBid(G) : Train.explainCard(G, action.card);
+    } catch (e) { console.warn("Training:", e); trainClose(); trainPass = true; humanAct(action); trainPass = false; return; }
+    action.type === "bid" ? trainShowBid(action, trainOpen.data) : trainShowCard(action, trainOpen.data);
+  }, 40);
+}
+function trainStats() {
+  if (!G.train) G.train = { bids: 0, bidsSame: 0, cards: 0, cardsSame: 0, switched: 0, loss: 0, worst: [] };
+  return G.train;
+}
+function trainDecide(action, d, takeAI) {
+  const st = trainStats();
+  const isBid = action.type === "bid";
+  const same = isBid ? d.ai === action.n : d.same;
+  if (isBid) { st.bids++; st.bidsSame += same; } else { st.cards++; st.cardsSame += same; }
+  let loss = 0;
+  if (isBid && !same) {
+    const e = (b) => (d.ev.find((x) => x.b === b) || { ev: 0 }).ev;
+    loss = Math.max(0, e(d.ai) - e(action.n));
+  } else if (!isBid) loss = d.loss;
+  if (takeAI && !same) st.switched++;
+  else if (loss >= 1) {
+    st.loss += loss;
+    st.worst.push({ round: G.round, bid: isBid, mine: isBid ? action.n : action.card, ai: d.ai, loss: Math.round(loss) });
+    st.worst.sort((a, b) => b.loss - a.loss);
+    st.worst = st.worst.slice(0, 3);
+  }
+  const final = takeAI ? (isBid ? { type: "bid", n: d.ai } : { type: "play", card: d.ai }) : action;
+  trainClose();
+  handSel = null;
+  const src = final.type === "play" ? document.querySelector(`#hand .hc[data-c="${final.card}"] .wc`) : null;
+  trainPass = true;
+  humanAct(final, src);
+  trainPass = false;
+}
+function trainButtons(action, d, isBid) {
+  const same = isBid ? d.ai === action.n : d.same;
+  const mineLbl = isBid ? `Meine nehmen (${action.n})` : "Meine spielen";
+  const aiLbl = isBid ? `KI-Ansage nehmen (${d.ai})` : "KI-Karte spielen";
+  return `<div class="tr-btns">${same ? `<button class="btn primary" id="tr-mine">Weiter</button>`
+    : `<button class="btn" id="tr-mine">${mineLbl}</button><button class="btn primary" id="tr-ai">${aiLbl}</button>`}</div>`;
+}
+function trainBind(action, d) {
+  $("#tr-mine").onclick = () => trainDecide(action, d, false);
+  if ($("#tr-ai")) $("#tr-ai").onclick = () => trainDecide(action, d, true);
+  $("#tr-x").onclick = () => { trainClose(); handSel = null; applySel(); };
+}
+function trainShowBid(action, d) {
+  const same = d.ai === action.n;
+  const b = d.breakdown;
+  const calc = b ? `<section><h4>Karten-Rechnung <small>Faustregel: so viel ist jede Karte wert</small></h4>
+      <div class="tr-calc">${b.rows.map((r) => `<div class="tr-row"><span class="tc">${rvCard(r.c, 22)}</span><span class="tn">${W.cardName(r.c)}${r.c < 52 && W.suitOf(r.c) === G.trump ? " <em>Trumpf</em>" : ""}<small>${r.why}</small></span><b>${tFmt(r.v, 2)}</b></div>`).join("")}
+      ${b.extra.map((x) => `<div class="tr-row ex"><span class="tn">${x.text}</span><b>${x.v === null ? "" : (x.v >= 0 ? "+" : "−") + tFmt(Math.abs(x.v), 2)}</b></div>`).join("")}
+      <div class="tr-row sum"><span class="tn">Summe</span><b>≈ ${tFmt(b.total, 1)} Stiche</b></div></div></section>` : "";
+  const sim = `<section><h4>Simulation <small>${d.samples}× die Runde zu Ende gespielt, Ø Punkte je Ansage</small></h4>
+      ${tBars(d.ev.map((e) => ({ ...e, key: e.b })), (x) => `${x.b}`, d.ai, action.n)}</section>`;
+  const nn = d.nn ? `<section><h4>Trainierte KI (Schwer) <small>wie sicher sie sich ist</small></h4>
+      <div class="tr-nn">${d.nn.slice(0, 4).map((x) => `<span class="${x.b === action.n ? "mine" : ""}"><b>${x.b}</b> ${Math.round(x.p * 100)} %</span>`).join("")}</div></section>` : "";
+  const notes = d.notes.length ? `<ul class="tr-notes">${d.notes.map((t) => `<li>${t}</li>`).join("")}</ul>` : "";
+  trainSheet(`<div class="tr-head"><h3>🎓 Ansage – KI-Vergleich</h3><button class="round small" id="tr-x" title="Andere Zahl wählen">✕</button></div>
+    <div class="tr-vs ${same ? "ok" : "diff"}"><span>Du <b>${action.n}</b></span><span>KI <b>${d.ai}</b></span>${same ? "<em>✓ gleich</em>" : ""}</div>
+    ${notes}${calc}${sim}${nn}${trainButtons(action, d, true)}`);
+  trainBind(action, d);
+}
+function trainShowCard(action, d) {
+  const lossTxt = !d.same && d.loss >= 1 ? `<div class="tr-loss">Laut Simulation kostet deine Wahl etwa <b>${Math.round(d.loss)} Punkte</b> in dieser Runde.</div>`
+    : !d.same ? `<div class="tr-loss ok">Laut Simulation fast gleich gut.</div>` : "";
+  trainSheet(`<div class="tr-head"><h3>🎓 Karte – KI-Vergleich</h3><button class="round small" id="tr-x" title="Andere Karte wählen">✕</button></div>
+    ${G.trick.length ? `<div class="tr-trick"><span>Im Stich</span>${G.trick.map((t) => `<div>${rvCard(t.c, 30)}<small>${nameOf(t.p)}</small></div>`).join("")}<span class="need">${(() => { const n = G.bids[0] - G.won[0]; return n > 0 ? `Du brauchst noch ${n}` : n === 0 ? "Du brauchst keinen mehr" : `${-n} zu viel`; })()}</span></div>`
+      : `<div class="tr-trick"><span>Du spielst aus</span><span class="need">${(() => { const n = G.bids[0] - G.won[0]; return n > 0 ? `Du brauchst noch ${n}` : n === 0 ? "Du brauchst keinen mehr" : `${-n} zu viel`; })()}</span></div>`}
+    <div class="tr-cards ${d.same ? "ok" : "diff"}"><div><span>Du</span>${rvCard(d.mine, 52)}</div><div><span>KI</span>${rvCard(d.ai, 52)}</div>${d.same ? "<em>✓ gleiche Karte</em>" : ""}</div>
+    <p class="tr-why"><b>KI:</b> ${d.whyAI}</p>
+    ${d.whyMine ? `<p class="tr-why"><b>Du:</b> ${d.whyMine}</p>` : ""}
+    ${lossTxt}
+    <section><h4>Simulation <small>Ø Punkte dieser Runde je Karte</small></h4>
+      ${tBars(d.ev.map((e) => ({ ...e, key: e.c })), (x) => rvCard(x.c, 18) + `<span class="tcn">${W.cardName(x.c)}</span>`, d.ai, d.mine)}</section>
+    ${trainButtons(action, d, false)}`);
+  trainBind(action, d);
+}
+function trainResultHTML() {
+  const t = G.train;
+  if (!t || !(t.bids + t.cards)) return "";
+  const nm = (x) => (x.bid ? `Ansage ${x.mine} statt ${x.ai}` : `${W.cardName(x.mine)} statt ${W.cardName(x.ai)}`);
+  return `<div class="res-train"><h4>🎓 Training</h4>
+    <div class="rt-grid"><div><b>${t.bidsSame}/${t.bids}</b><span>Ansagen wie die KI</span></div>
+    <div><b>${t.cardsSame}/${t.cards}</b><span>Karten wie die KI</span></div>
+    <div><b>${t.switched}</b><span>zur KI gewechselt</span></div>
+    <div><b>≈ ${Math.round(t.loss)}</b><span>Punkte durch Abweichungen verloren</span></div></div>
+    ${t.worst.length ? `<div class="rt-worst"><span>Teuerste Abweichungen</span>${t.worst.map((x) => `<div>Runde ${x.round}: ${nm(x)} <b>−${x.loss}</b></div>`).join("")}</div>` : ""}</div>`;
+}
+
+/** Geheimknopf: 5× schnell aufs Logo → Trainingsmodus an/aus, mit Farbwelle vom Logo aus */
+function bindTrainLogo(logo) {
+  if (!logo) return;
+  let taps = [];
+  logo.addEventListener("pointerup", () => {
+    const now = Date.now();
+    taps = taps.filter((t) => now - t < 2500).concat(now);
+    if (taps.length < 5) return;
+    taps = [];
+    const r = logo.getBoundingClientRect();
+    trainToggle(r.left + r.width / 2, r.top + r.height / 2);
+  });
+}
+function trainToggle(x, y) {
+  TRAIN = !TRAIN;
+  store.set("wz-train", TRAIN ? "1" : "0");
+  track("Wizard", TRAIN ? "Training an" : "Training aus");
+  Snd.play("magic");
+  const w = el("div", "", "");
+  w.id = "trainwave";
+  w.className = TRAIN ? "on" : "off";
+  w.style.setProperty("--x", `${x}px`);
+  w.style.setProperty("--y", `${y}px`);
+  document.body.appendChild(w);
+  setTimeout(() => { document.body.classList.toggle("training", TRAIN); Music.setState({ training: TRAIN }); }, 620);
+  setTimeout(() => w.remove(), 1300);
+  setTimeout(() => toast(TRAIN ? "🎓 Trainingsmodus an – die KI erklärt dir jeden Zug" : "Trainingsmodus aus"), 700);
+}
+
 function askTip() {
   const r = AI.advise(G, 0);
   if (!r) return;
@@ -1365,7 +1507,8 @@ function handleEvent(ev) {
     toast(`${isMe(ev.p) ? "Du wählst" : `${G.names[ev.p]} wählt`} Trumpf: ${W.SUITS[ev.suit].color}`);
     Snd.play("wizard");
   } else if (ev.kind === "play") {
-    Snd.play(W.isZ(ev.card) ? "wizard" : W.isN(ev.card) ? "jester" : "card");
+    if (Snd.on && !FAST && Music.cardPlayed(ev.card)) Snd.play("card");   // Karte erklingt als Ton im Takt, darunter leise der Snap
+    else Snd.play(W.isZ(ev.card) ? "wizard" : W.isN(ev.card) ? "jester" : "card");
   } else if (ev.kind === "round") {
     premove = null;
     dealAnim = true;
@@ -1378,6 +1521,7 @@ function handleEvent(ev) {
 
 function humanAct(action, srcEl = null) {
   if (busy || !G || G.toAct !== 0) return;
+  if (TRAIN && !trainPass && trainNeeded(action)) { trainGate(action); return; }
   const rect = srcEl ? srcEl.getBoundingClientRect() : null;
   if (apply(action, rect)) schedule();
 }
@@ -1699,6 +1843,7 @@ function showResults() {
   const tie = rk.filter((r) => r.place === 1).length > 1;
   overlay(`<h2>${iWin ? (tie ? "Geteilter Sieg!" : "Du gewinnst!") : `${G.names[rk[0].p]} gewinnt`}</h2>
     ${gameInfoHTML()}
+    ${trainResultHTML()}
     <div class="results">${rows}</div>
     ${chartSVG()}
     ${coach && coach.points.length > 3 ? `<button class="bigbtn" id="res-review">🔮 Deine Partie im Rückblick</button>` : ""}
@@ -1713,6 +1858,7 @@ function showResults() {
     track("Wizard", "Punkte", `${G.n} Spieler`, scoreBucket(G.scores[0]));
   }
   if (iWin && !showResults.done) { confetti(); Snd.play("fanfare"); FX.fireworks(7); }
+  else if (!showResults.done && Snd.on) Music.sting("end");
   showResults.done = true;
 }
 
@@ -2133,6 +2279,8 @@ function showStart() {
     <button class="bigbtn" id="btn-start">Spiel starten</button>
     <p class="fan">Inoffizielles Fan-Projekt nach den offiziellen Regeln – nicht verbunden mit AMIGO.</p>`, "start");
   Logo.draw($("#logo"), 6);
+  bindTrainLogo($("#logo"));
+  Music.setState({ menu: true, training: TRAIN, tension: "ok" });
   // Startmenü ohne Box: die Bedienelemente schweben direkt über dem Hintergrundbild
   document.querySelector(".panel.start").classList.add("sv-b");
   const vCount = () => {
@@ -2236,8 +2384,18 @@ function bindMenu() {
   const updSpeed = () => segs.forEach((b) => b.classList.toggle("on", +b.dataset.s === speed));
   segs.forEach((b) => (b.onclick = () => { speed = +b.dataset.s; store.set("wz-speed", speed); updSpeed(); }));
   updSpeed();
-  const updSound = () => { $("#m-sound").textContent = Snd.on ? "🔊 Ton an" : "🔇 Ton aus"; };
+  const updSound = () => {
+    $("#m-sound").textContent = Snd.on ? "🔊 Effekte an" : "🔇 Effekte aus";
+    $("#m-music").textContent = Music.on ? "🎵 Musik an" : "🎵 Musik aus";
+    document.querySelectorAll("#m-mvol button").forEach((b) => b.classList.toggle("on", b.dataset.v === musicVol));
+  };
   $("#m-sound").onclick = () => { Snd.on = !Snd.on; store.set("wz-sound", Snd.on ? "1" : "0"); updSound(); };
+  $("#m-music").onclick = () => { Music.on = !Music.on; store.set("wz-music", Music.on ? "1" : "0"); if (Music.on) { Sound.init(); Music.start(); } updSound(); };
+  document.querySelectorAll("#m-mvol button").forEach((b) => (b.onclick = () => {
+    musicVol = b.dataset.v; store.set("wz-mvol", musicVol); Music.vol = MVOL[musicVol];
+    if (!Music.on) { Music.on = true; store.set("wz-music", "1"); Sound.init(); Music.start(); }
+    updSound();
+  }));
   updSound();
   $("#m-block").onclick = () => { menu.classList.remove("open"); showBlock(); };
   $("#block-btn").onclick = () => showBlock();

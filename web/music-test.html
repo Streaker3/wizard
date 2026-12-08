@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wizard – Musik-Test</title>
+<style>
+  body { font: 16px/1.4 system-ui, sans-serif; background: #1b1830; color: #f4ead2; margin: 0; padding: 16px; }
+  h1 { font-size: 20px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 18px 0 6px; color: #e8b33a; }
+  p { margin: 0 0 8px; opacity: .8; font-size: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; }
+  button { font: inherit; font-size: 14px; padding: 9px 12px; border-radius: 8px; border: 2px solid #574a9a; background: #241f40; color: inherit; }
+  button.on { background: #e8b33a; color: #16132a; border-color: #b07a1c; }
+  input[type=range] { width: 100%; }
+  #st { font: 12px monospace; opacity: .7; margin-top: 10px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>🎵 Wizard – Musik-Test</h1>
+<p>Zum Reinhören, ohne zu spielen. Erst „Start“ antippen (iPhone: Stummschalter aus).</p>
+<div class="row"><button id="start">▶ Start</button><button id="stop">■ Stopp</button></div>
+
+<h2>Wo bin ich?</h2>
+<div class="row" data-k="menu"><button data-v="1">Startbildschirm</button><button data-v="0">Im Spiel</button></div>
+
+<h2>Runde (mehr Instrumente mit jeder Runde)</h2>
+<input type="range" id="round" min="1" max="15" value="1"><p id="rl">Runde 1 von 15</p>
+
+<h2>Deine Lage</h2>
+<div class="row" data-k="tension"><button data-v="ok">Auf Kurs (hell)</button><button data-v="tight">Knapp (Herzschlag)</button><button data-v="lost">Verloren (gedämpft)</button></div>
+<div class="row" style="margin-top:6px">
+  <button id="myturn">Du bist dran (Shaker)</button><button id="dark">Dunkel („Unmöglich“)</button><button id="training">Training (heller)</button>
+</div>
+
+<h2>Karten als Töne</h2>
+<p>Blau = Glocke · Grün = Flöte · Rot = Puls · Gelb = Harfe · Wert = Tonhöhe</p>
+<div class="row" id="cards"></div>
+<div class="row" style="margin-top:6px"><button id="trickdemo">Stich: 4 zufällige Karten</button></div>
+
+<h2>Akzente im Takt</h2>
+<div class="row" id="stings"></div>
+
+<h2>Effekte</h2>
+<div class="row" id="sfx"></div>
+<div id="st"></div>
+
+<script src="js/sound.js"></script>
+<script>
+  const $ = (s) => document.querySelector(s);
+  const state = { menu: false, round: 1, rounds: 15, tension: "ok", myTurn: false, training: false, dark: false };
+  const push = () => { Music.setState({ ...state }); mark(); };
+  function mark() {
+    document.querySelectorAll("[data-k]").forEach((row) => row.querySelectorAll("button").forEach((b) => {
+      const v = row.dataset.k === "menu" ? (b.dataset.v === "1") : b.dataset.v;
+      b.classList.toggle("on", state[row.dataset.k] === v);
+    }));
+    $("#myturn").classList.toggle("on", state.myTurn); $("#dark").classList.toggle("on", state.dark); $("#training").classList.toggle("on", state.training);
+  }
+  $("#start").onclick = () => { Sound.on = true; Music.on = true; Sound.init(); Music.start(); push(); };
+  $("#stop").onclick = () => { Music.stop(); };
+  document.querySelectorAll("[data-k] button").forEach((b) => (b.onclick = () => {
+    const k = b.parentElement.dataset.k; state[k] = k === "menu" ? b.dataset.v === "1" : b.dataset.v; push();
+  }));
+  $("#round").oninput = (e) => { state.round = +e.target.value; $("#rl").textContent = `Runde ${state.round} von 15${state.round === 15 ? " (letzte Runde: Gegenstimme)" : ""}`; push(); };
+  for (const k of ["myTurn", "dark", "training"]) $("#" + k.toLowerCase()).onclick = () => { state[k] = !state[k]; push(); };
+  const names = ["Blau", "Grün", "Rot", "Gelb"];
+  [[0, 1], [0, 7], [0, 13], [1, 1], [1, 7], [1, 13], [2, 1], [2, 7], [2, 13], [3, 1], [3, 7], [3, 13]].forEach(([s, v]) => {
+    const b = document.createElement("button"); b.textContent = `${names[s]} ${v}`; b.onclick = () => Music.cardPlayed(s * 13 + v - 1); $("#cards").appendChild(b);
+  });
+  [["Zauberer", 52], ["Narr", 56]].forEach(([n, c]) => { const b = document.createElement("button"); b.textContent = n; b.onclick = () => Music.cardPlayed(c); $("#cards").appendChild(b); });
+  $("#trickdemo").onclick = () => { for (let i = 0; i < 4; i++) setTimeout(() => Music.cardPlayed(Math.floor(Math.random() * 60)), i * 420); };
+  [["Zauberer", "wizard"], ["Dein Stich", "mytrick"], ["Fremder Stich", "trick"], ["Ansage getroffen", "hit"], ["Ansage verfehlt", "miss"], ["Sieg", "win"], ["Spielende", "end"]].forEach(([n, k]) => {
+    const b = document.createElement("button"); b.textContent = n; b.onclick = () => Music.sting(k); $("#stings").appendChild(b);
+  });
+  [["Karte", "card"], ["Austeilen", "deal"], ["Klick", "tick"], ["Stich (andere)", "trick"], ["Stich (du)", "mytrick"], ["Zauberer", "wizard"], ["Narr", "jester"], ["Getroffen", "good"], ["Daneben", "bad"], ["Fanfare", "fanfare"], ["Fehler", "err"], ["Magie (Training)", "magic"], ["Stempel", "stamp"]].forEach(([n, k]) => {
+    const b = document.createElement("button"); b.textContent = n;
+    b.onclick = () => { Sound.on = true; const was = Music.on; if (was) Music.stop(); Sound.play(k); if (was) setTimeout(() => Music.start(), 1500); };
+    $("#sfx").appendChild(b);
+  });
+  setInterval(() => { $("#st").textContent = JSON.stringify(Music.state); }, 300);
+  mark();
+</script>
+</body>
+</html>
