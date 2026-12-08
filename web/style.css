@@ -2140,3 +2140,10 @@ body.startbg-on #overlay:has(.panel.start) { overflow-y: auto; overscroll-behavi
 #in-level button[data-l="unmoeglich"] { flex-basis: 100%; }
 #in-level button[data-l="unmoeglich"]:not(.on) { color: #ff8a7a; }
 .lv-hint[hidden] { display: none; }
+
+/* Kartendeck bei „Unmöglich“: keine Übersicht, Karten pulsieren leicht (= nicht aktuell) */
+.dk-blind .dk { animation: dkBlind 2.4s ease-in-out infinite; }
+.dk-blind .dk-row:nth-child(2n) .dk { animation-delay: -1.2s; }
+@keyframes dkBlind { 0%, 100% { opacity: .9; } 50% { opacity: .35; } }
+.dk-blindinfo { max-width: 34em; margin-left: auto; margin-right: auto; }
+@media (prefers-reduced-motion: reduce) { .dk-blind .dk { animation: none; opacity: .6; } }

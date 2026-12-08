@@ -469,27 +469,32 @@ function renderDeckBtn() {
 }
 function showDeck() {
   if (!G) return;
+  // „Unmöglich“: kein Kartenzählen – nur das Deck an sich, ohne gespielte Karten, Hand oder Stich
+  const blind = cfg && cfg.level === "unmoeglich";
   const played = new Set(G.played);
   const inTrick = new Set(G.trick.map((t) => t.c));
   const mine = new Set(G.opts.hellsehen && G.round === 1 ? [] : G.hands[0] || []); // Hellsehen: eigene Karten bleiben geheim
   const cell = (c) => {
-    const cls = inTrick.has(c) ? "trick" : played.has(c) ? "gone" : c === G.trumpCard ? "trumpc" : mine.has(c) ? "mine" : "";
+    const cls = blind ? "blind" : inTrick.has(c) ? "trick" : played.has(c) ? "gone" : c === G.trumpCard ? "trumpc" : mine.has(c) ? "mine" : "";
     return `<div class="dk ${cls}" data-c="${c}">${cardHTML(c)}</div>`;
   };
   const rows = [0, 1, 2, 3].map((s) => {
     const cs = Array.from({ length: 13 }, (_, i) => s * 13 + i);
-    const left = cs.filter((c) => !played.has(c)).length;
+    const left = blind ? "?" : cs.filter((c) => !played.has(c)).length;
     return `<div class="dk-row"><div class="dk-h">${suitChip(s)}<span>${left} übrig</span></div><div class="dk-cards">${cs.map(cell).join("")}</div></div>`;
   });
   const zn = [52, 53, 54, 55, 56, 57, 58, 59];
-  const zl = zn.filter((c) => c < 56 && !played.has(c)).length, nl = zn.filter((c) => c >= 56 && !played.has(c)).length;
+  const zl = blind ? "?" : zn.filter((c) => c < 56 && !played.has(c)).length, nl = blind ? "?" : zn.filter((c) => c >= 56 && !played.has(c)).length;
   rows.push(`<div class="dk-row dk-zn"><div class="dk-h"></div><div class="dk-cards">
     <div class="dk-zl">${Cards.specialChip("z")}<span>${zl} übrig</span></div>${zn.slice(0, 4).map(cell).join("")}
     <i class="dk-gap"></i>${zn.slice(4).map(cell).join("")}<div class="dk-zl r">${Cards.specialChip("n")}<span>${nl} übrig</span></div></div></div>`);
+  const info = blind
+    ? `<p class="sub dk-blindinfo">Bei <b>Unmöglich</b> gibt es keine Kartenübersicht. Hier siehst du nur, welche Karten es im Spiel gibt – nicht, welche schon gespielt wurden.</p>`
+    : `<p class="sub">Runde ${G.round}: <b>${G.played.length}</b> von 60 Karten gespielt · ausgegraut = schon gespielt</p>
+    <div class="dk-legend"><span><i class="lg mine"></i>deine Hand</span><span><i class="lg trick"></i>im Stich</span>${G.trumpCard !== null ? `<span><i class="lg trumpc"></i>Trumpfkarte</span>` : ""}<span><i class="lg gone"></i>gespielt</span></div>`;
   overlay(`<h2>Kartendeck</h2>
-    <p class="sub">Runde ${G.round}: <b>${G.played.length}</b> von 60 Karten gespielt · ausgegraut = schon gespielt</p>
-    <div class="dk-legend"><span><i class="lg mine"></i>deine Hand</span><span><i class="lg trick"></i>im Stich</span>${G.trumpCard !== null ? `<span><i class="lg trumpc"></i>Trumpfkarte</span>` : ""}<span><i class="lg gone"></i>gespielt</span></div>
-    <div class="dk-grid">${rows.join("")}</div>
+    ${info}
+    <div class="dk-grid${blind ? " dk-blind" : ""}">${rows.join("")}</div>
     <button class="bigbtn alt" id="dk-close">Schließen</button>`, "deckview");
   $("#dk-close").onclick = closeOverlay;
   document.querySelectorAll("#overlay .dk").forEach((d) => {
@@ -764,7 +769,7 @@ function myLegal() {
 
 let premove = null;   // vorgemerkte Karte (wird automatisch gespielt, sobald du dran bist)
 let sortMode = store.get("wz-sort", "farbe");
-/** Hand sortieren: „farbe“ = nach Farben gruppiert (Zauberer links, Narren rechts),
+/** Hand sortieren: „farbe“ = nach Farben gruppiert, in der Farbe absteigend (Zauberer links, Narren rechts),
  *  „rang“ = nach Wert absteigend über alle Farben (Zauberer zuerst, Narren zuletzt) */
 function sortedHand(h) {
   const a = h.slice();
@@ -772,7 +777,9 @@ function sortedHand(h) {
     const key = (c) => (W.isZ(c) ? 100 : W.isN(c) ? -1 : W.valueOf(c) * 4 + (3 - W.suitOf(c)));
     return a.sort((x, y) => key(y) - key(x));
   }
-  return a; // Engine sortiert bereits nach Farbe
+  // nach Farbe: Zauberer links, dann die Farben, innerhalb der Farbe hohe Karten links (wie bei „Rang“), Narren rechts
+  const key = (c) => (W.isZ(c) ? -1 : W.isN(c) ? 99 : W.suitOf(c) * 20 + (13 - W.valueOf(c)));
+  return a.sort((x, y) => key(x) - key(y) || x - y);
 }
 function renderSortBar() {
   let bar = $("#sortbar");
