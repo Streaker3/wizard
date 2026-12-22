@@ -18,7 +18,7 @@ const store = {
 };
 
 // Tempo: [Label, Pause vor Gegnerzug, Stich liegen lassen]
-const SPEEDS = [["🐢 Langsam", 1300, 2100], ["🐇 Normal", 800, 1350], ["⚡ Schnell", 330, 750]];
+const SPEEDS = [[i18("🐢 Langsam"), 1300, 2100], [i18("🐇 Normal"), 800, 1350], [i18("⚡ Schnell"), 330, 750]];
 let speed = +store.get("wz-speed", 1) % 3;
 
 const OPP_NAMES = ["Berta", "Konrad", "Hilde", "Gustav", "Merlin"];
@@ -31,7 +31,7 @@ function track(...parts) {
 }
 const scoreBucket = (s, w = 50) => { const lo = Math.floor(s / w) * w; return `${lo} bis ${lo + w - 1} Punkte`; };
 const LV_TRACK = { leicht: "Leicht", mittel: "Mittel", schwer: "Schwer", profi: "Profi", unmoeglich: "Unmöglich" };
-const LEVEL_NAME = { leicht: "Leicht", mittel: "Mittel", schwer: "Schwer", profi: "Schwer", unmoeglich: "Unmöglich" };
+const LEVEL_NAME = { leicht: i18("Leicht"), mittel: i18("Mittel"), schwer: i18("Schwer"), profi: i18("Schwer"), unmoeglich: i18("Unmöglich") };
 const LV_HINT = "Alle Computergegner spielen als Team gegen dich: Wer gerade vorne liegt, ist Kapitän, die anderen helfen ihm. Deine Karten sehen sie nicht.";
 
 let G = null;            // Spielzustand (W.newGame)
@@ -228,7 +228,12 @@ window.addEventListener("orientationchange", refitSoon);
 if (window.visualViewport) visualViewport.addEventListener("resize", () => setTimeout(fit, 60));
 
 const isMe = (p) => p === 0;
-const nameOf = (p) => (isMe(p) ? "Du" : G.names[p]);
+/** Angezeigter Name: „Du“ (Standardname) erscheint in der gewählten Sprache */
+const shownName = (n) => (n === "Du" ? i18("Du") : n);
+const pName = (p) => shownName(G.names[p]);
+const nameOf = (p) => (isMe(p) ? i18("Du") : pName(p));
+const cName = (c) => i18(W.cardName(c));
+const sColor = (s) => i18(W.SUITS[s].color);
 const seatPos = (p) => L.seats[G.n - 1][p - 1];
 
 function avatarHTML(p) {
@@ -292,15 +297,15 @@ const wonShown = (p) => (G.won[p] || 0) - (G.phase === "trickDone" && G.pending 
 function coinsHTML(p) {
   const bid = G.bids[p];
   if (bid === null || bid === undefined) {
-    if (G.phase === "bid" && G.toAct === p) return `<div class="coins"><span class="lbl">überlegt<span class="dots"></span></span></div>`;
-    if (G.phase === "trump" || G.phase === "bid") return `<div class="coins"><span class="lbl">noch keine Ansage</span></div>`;
+    if (G.phase === "bid" && G.toAct === p) return i18`<div class="coins"><span class="lbl">überlegt<span class="dots"></span></span></div>`;
+    if (G.phase === "trump" || G.phase === "bid") return i18`<div class="coins"><span class="lbl">noch keine Ansage</span></div>`;
     return `<div class="coins"></div>`;
   }
   const won = wonShown(p);
-  if (hiddenBid(p)) return `<div class="coins"><span class="lbl">Ansage <b>?</b>${won ? ` · ${won} Stich${won === 1 ? "" : "e"}` : ""}</span></div>`;
+  if (hiddenBid(p)) return i18`<div class="coins"><span class="lbl">Ansage <b>?</b>${won ? i18` · ${won} Stich${won === 1 ? "" : "e"}` : ""}</span></div>`;
   const fresh = coinPop[p] || 0;
-  let h = `<div class="coins"><span class="lbl albl">Ansage <b>${bid}</b></span>`;
-  if (bid === 0) h += `<span class="coin zero ${won > 0 ? "bad" : ""}">${won > 0 ? `${won} zu viel` : "keinen"}</span>`;
+  let h = i18`<div class="coins"><span class="lbl albl">Ansage <b>${bid}</b></span>`;
+  if (bid === 0) h += `<span class="coin zero ${won > 0 ? "bad" : ""}">${won > 0 ? i18`${won} zu viel` : i18("keinen")}</span>`;
   for (let i = 0; i < Math.max(bid, won); i++) {
     const cls = i < bid ? (i < won ? "got" : "") : "over";
     if (bid === 0) break;
@@ -311,7 +316,7 @@ function coinsHTML(p) {
 
 function badgesHTML(p) {
   let h = "";
-  if (G.dealer === p) h += `<span class="badge dealer" title="Geber: hat ausgeteilt">GEBER</span>`;
+  if (G.dealer === p) h += i18`<span class="badge dealer" title="Geber: hat ausgeteilt">GEBER</span>`;
   if (G.phase === "gameOver") {
     const top = Math.max(...G.scores);
     if (G.scores[p] === top) h += `<span class="badge crown">👑</span>`;
@@ -336,7 +341,7 @@ function starterOf() {
   if (G.phase === "play") return G.trick.length ? G.trick[0].p : G.toAct;
   return null;
 }
-const starterTag = (p) => `<span class="startag">${G.phase === "play" ? "spielt aus" : "beginnt"}</span>`;
+const starterTag = (p) => `<span class="startag">${G.phase === "play" ? i18("spielt aus") : i18("beginnt")}</span>`;
 
 function renderSeats() {
   const box = $("#seats");
@@ -364,16 +369,16 @@ function renderSeats() {
     const hand = G.hands[p];
     let cards;
     if (hell && hand.length) {
-      cards = `<div class="seen" data-nm="${G.names[p]}">${cardHTML(hand[0], "vision")}</div>`;
+      cards = `<div class="seen" data-nm="${pName(p)}">${cardHTML(hand[0], "vision")}</div>`;
     } else {
       const step = Math.min(18, 190 / Math.max(1, hand.length));
       const w = hand.length ? 52 + step * (hand.length - 1) : 0;
       cards = `<div class="backs" data-backs="${p}" style="width:${w}px">${hand.map((_, i) => cardHTML(null).replace('class="wc back', `style="left:${i * step}px" class="wc back`)).join("")}</div>`;
     }
-    s.innerHTML = `
+    s.innerHTML = i18`
       <div class="seat-head">
         <div class="avatar-wrap">${avatarHTML(p)}${badgesHTML(p)}</div>
-        <div class="nameplate"><b>${G.names[p]}</b><div class="sub"><span class="pts">${G.scores[p]}</span> Punkte</div>${st ? starterTag(p) : ""}</div>
+        <div class="nameplate"><b>${pName(p)}</b><div class="sub"><span class="pts">${G.scores[p]}</span> Punkte</div>${st ? starterTag(p) : ""}</div>
         ${bubbleHTML(p)}
       </div>
       ${coinsHTML(p)}
@@ -394,16 +399,16 @@ function renderCenter() {
   tc.classList.toggle("hidden-trump", !intro.flipped);
   tc.classList.toggle("glow", G.phase === "trump");
   let lbl;
-  if (!intro.flipped) lbl = `Trumpf wird aufgedeckt<span class="dots"></span>`;
-  else if (G.trumpCard === null) lbl = `Letzte Runde: ${suitChip(null)}`;
-  else if (W.isN(G.trumpCard)) lbl = `Narr: ${suitChip(null)}`;
-  else if (W.isZ(G.trumpCard)) lbl = G.trump === null ? `Zauberer! ${nameOf(G.dealer)} ${isMe(G.dealer) ? "wählst" : "wählt"}` : `Gewählt: ${suitChip(G.trump)}`;
-  else lbl = `Trumpf: ${suitChip(G.trump)}`;
+  if (!intro.flipped) lbl = i18`Trumpf wird aufgedeckt<span class="dots"></span>`;
+  else if (G.trumpCard === null) lbl = i18`Letzte Runde: ${suitChip(null)}`;
+  else if (W.isN(G.trumpCard)) lbl = i18`Narr: ${suitChip(null)}`;
+  else if (W.isZ(G.trumpCard)) lbl = G.trump === null ? i18`Zauberer! ${nameOf(G.dealer)} ${isMe(G.dealer) ? i18("wählst") : i18("wählt")}` : i18`Gewählt: ${suitChip(G.trump)}`;
+  else lbl = i18`Trumpf: ${suitChip(G.trump)}`;
   const zPicked = intro.flipped && G.trumpCard !== null && W.isZ(G.trumpCard) && G.trump !== null;
   $("#trump-lbl").innerHTML = zPicked && onPhone() ? suitChip(G.trump) : lbl;
   $("#trump-lbl").classList.toggle("zlbl", zPicked);
   const da = $("#deck-area");
-  da.title = `${G.deckLeft} Karten nicht verteilt`;
+  da.title = i18`${G.deckLeft} Karten nicht verteilt`;
   // Kurz nach dem Austeilen (und während ein Zauberer-Trumpf gewählt wird) liegt der Stapel groß in der Mitte
   const centered = G.phase === "trump" || ((G.phase === "bid" || G.phase === "play") && introBusy());
   const [x, y, sc] = centered ? L.deck.center : (L.deckAside && L.deckAside[G.n]) || L.deck.aside;
@@ -418,16 +423,16 @@ function renderCenter() {
   const sum = G.bids.reduce((a, b) => a + (b || 0), 0);
   const allBid = G.bids.every((b) => b !== null);
   let tag = "";
-  if (allBid) tag = sum > G.round ? `<span class="tag hi">${sum - G.round} zu viel</span>` : sum < G.round ? `<span class="tag lo">${G.round - sum} übrig</span>` : `<span class="tag eq">genau</span>`;
+  if (allBid) tag = sum > G.round ? i18`<span class="tag hi">${sum - G.round} zu viel</span>` : sum < G.round ? i18`<span class="tag lo">${G.round - sum} übrig</span>` : i18`<span class="tag eq">genau</span>`;
   const pl = $("#plaque");
   pl.classList.toggle("mini", L.name === "pland" && G.n >= 6);
-  const endBtn = G.phase === "roundDone" ? `<button class="btn small primary lastbtn" id="show-res2">Abrechnung</button>`
-    : G.phase === "gameOver" ? `<button class="btn small primary lastbtn" id="show-end2">Ergebnis</button>`
-    : G.lastTrick ? `<button class="btn small lastbtn" id="last-trick">↺ Letzter Stich</button>` : "";
-  pl.innerHTML = `
+  const endBtn = G.phase === "roundDone" ? i18`<button class="btn small primary lastbtn" id="show-res2">Abrechnung</button>`
+    : G.phase === "gameOver" ? i18`<button class="btn small primary lastbtn" id="show-end2">Ergebnis</button>`
+    : G.lastTrick ? i18`<button class="btn small lastbtn" id="last-trick">↺ Letzter Stich</button>` : "";
+  pl.innerHTML = i18`
     <div class="pq-round"><div class="lbl">Runde</div><div class="big">${G.round}<small>/${G.rounds}</small></div>${endBtn}</div>
     <div class="pq-rows">
-      <div class="row"><span>Trumpf</span>${!intro.flipped ? `<span class="schip none">…</span>` : G.phase === "trump" ? `<span class="schip none">wird gewählt</span>` : suitChip(G.trump)}</div>
+      <div class="row"><span>Trumpf</span>${!intro.flipped ? `<span class="schip none">…</span>` : G.phase === "trump" ? i18`<span class="schip none">wird gewählt</span>` : suitChip(G.trump)}</div>
       <div class="row"><span>Angesagt</span><span>${tag && !W.bidsHidden(G) ? tag : ""}<b>${W.bidsHidden(G) ? "?" : sum}</b> / <b>${G.round}</b></span></div>
       <div class="row"><span>Stich</span><span><b>${Math.min(G.trickNo, G.round)}</b> / <b>${G.round}</b></span></div>
     </div>`;
@@ -444,7 +449,7 @@ function renderCenter() {
 function renderDeckBtn() {
   const b = $("#deckbtn");
   const out = G.played.length;
-  b.innerHTML = `<div class="dstack">${cardHTML(null)}${cardHTML(null)}${cardHTML(null)}</div>
+  b.innerHTML = i18`<div class="dstack">${cardHTML(null)}${cardHTML(null)}${cardHTML(null)}</div>
     <div class="dlbl">Deck</div><div class="dcnt"><b>${out}</b> gespielt</div>`;
   b.onclick = showDeck;
 }
@@ -462,18 +467,18 @@ function showDeck() {
   const rows = [0, 1, 2, 3].map((s) => {
     const cs = Array.from({ length: 13 }, (_, i) => s * 13 + i);
     const left = blind ? "?" : cs.filter((c) => !played.has(c)).length;
-    return `<div class="dk-row"><div class="dk-h">${suitChip(s)}<span>${left} übrig</span></div><div class="dk-cards">${cs.map(cell).join("")}</div></div>`;
+    return i18`<div class="dk-row"><div class="dk-h">${suitChip(s)}<span>${left} übrig</span></div><div class="dk-cards">${cs.map(cell).join("")}</div></div>`;
   });
   const zn = [52, 53, 54, 55, 56, 57, 58, 59];
   const zl = blind ? "?" : zn.filter((c) => c < 56 && !played.has(c)).length, nl = blind ? "?" : zn.filter((c) => c >= 56 && !played.has(c)).length;
-  rows.push(`<div class="dk-row dk-zn"><div class="dk-h"></div><div class="dk-cards">
+  rows.push(i18`<div class="dk-row dk-zn"><div class="dk-h"></div><div class="dk-cards">
     <div class="dk-zl">${Cards.specialChip("z")}<span>${zl} übrig</span></div>${zn.slice(0, 4).map(cell).join("")}
     <i class="dk-gap"></i>${zn.slice(4).map(cell).join("")}<div class="dk-zl r">${Cards.specialChip("n")}<span>${nl} übrig</span></div></div></div>`);
   const info = blind
-    ? `<p class="sub dk-blindinfo">Bei <b>Unmöglich</b> gibt es keine Kartenübersicht. Hier siehst du nur, welche Karten es im Spiel gibt – nicht, welche schon gespielt wurden.</p>`
-    : `<p class="sub">Runde ${G.round}: <b>${G.played.length}</b> von 60 Karten gespielt · ausgegraut = schon gespielt</p>
-    <div class="dk-legend"><span><i class="lg mine"></i>deine Hand</span><span><i class="lg trick"></i>im Stich</span>${G.trumpCard !== null ? `<span><i class="lg trumpc"></i>Trumpfkarte</span>` : ""}<span><i class="lg gone"></i>gespielt</span></div>`;
-  overlay(`<h2>Kartendeck</h2>
+    ? i18`<p class="sub dk-blindinfo">Bei <b>Unmöglich</b> gibt es keine Kartenübersicht. Hier siehst du nur, welche Karten es im Spiel gibt – nicht, welche schon gespielt wurden.</p>`
+    : i18`<p class="sub">Runde ${G.round}: <b>${G.played.length}</b> von 60 Karten gespielt · ausgegraut = schon gespielt</p>
+    <div class="dk-legend"><span><i class="lg mine"></i>deine Hand</span><span><i class="lg trick"></i>im Stich</span>${G.trumpCard !== null ? i18`<span><i class="lg trumpc"></i>Trumpfkarte</span>` : ""}<span><i class="lg gone"></i>gespielt</span></div>`;
+  overlay(i18`<h2>Kartendeck</h2>
     ${info}
     <div class="dk-grid${blind ? " dk-blind" : ""}">${rows.join("")}</div>
     <button class="bigbtn alt" id="dk-close">Schließen</button>`, "deckview");
@@ -498,7 +503,7 @@ function tiltCard(wc, fx, fy, k = 1) {
 /** Großansicht einer Karte: Hintergrund abgedunkelt, Karte dreht sich unter Daumen oder Maus; Tippen daneben schließt */
 function zoomCard(c) {
   if (!Number.isFinite(c)) return;
-  const z = el("div", "", `<div class="zm-card">${cardHTML(c)}</div><div class="zm-hint">${TOUCH ? "Mit dem Finger drehen · tippen zum Schließen" : "Maus bewegen zum Drehen · klicken zum Schließen"}</div>`);
+  const z = el("div", "", `<div class="zm-card">${cardHTML(c)}</div><div class="zm-hint">${TOUCH ? i18("Mit dem Finger drehen · tippen zum Schließen") : i18("Maus bewegen zum Drehen · klicken zum Schließen")}</div>`);
   z.id = "zoom";
   document.body.appendChild(z);
   Snd.play("tick");
@@ -555,9 +560,9 @@ function startBidHold() {
 function stampHTML(d) {
   const cls = d > 0 ? "hi" : d < 0 ? "lo" : "eq";
   const big = d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "±0";
-  const txt = d > 0 ? `${d} Stich${d === 1 ? "" : "e"} mehr angesagt als es gibt – es wird gekämpft!`
-    : d < 0 ? `${-d} Stich${d === -1 ? "" : "e"} weniger angesagt – jemand bekommt mehr als gewollt`
-    : "Genau aufgeteilt – jeder Stich ist verplant";
+  const txt = d > 0 ? i18`${d} Stich${d === 1 ? "" : "e"} mehr angesagt als es gibt – es wird gekämpft!`
+    : d < 0 ? i18`${-d} Stich${d === -1 ? "" : "e"} weniger angesagt – jemand bekommt mehr als gewollt`
+    : i18("Genau aufgeteilt – jeder Stich ist verplant");
   // nur beim ersten Erscheinen einknallen, spätere Neuzeichnungen ohne Animation
   const fresh = Date.now() < bidHold.stampAt + 120;
   return `<div class="bstamp ${cls} ${fresh ? "" : "still"}"><b>${big}</b><span>${txt}</span></div>`;
@@ -588,8 +593,8 @@ function renderBidboard() {
     bb.style.left = `${x}px`;
     bb.style.top = `${y}px`;
     bb.className = "show pick";
-    bb.innerHTML = `<div class="bq">🧙 Zauberer aufgedeckt – du bestimmst den Trumpf</div>
-      <div class="btns">${[0, 1, 2, 3].map((s) => `<button class="btn suit big s${s}" data-suit="${s}"><i>${Cards.icon(s)}</i>${W.SUITS[s].color}</button>`).join("")}</div>
+    bb.innerHTML = i18`<div class="bq">🧙 Zauberer aufgedeckt – du bestimmst den Trumpf</div>
+      <div class="btns">${[0, 1, 2, 3].map((s) => `<button class="btn suit big s${s}" data-suit="${s}"><i>${Cards.icon(s)}</i>${sColor(s)}</button>`).join("")}</div>
       <div class="bsum">Schau dir ruhig vorher deine Karten an.</div>`;
     bb.querySelectorAll("[data-suit]").forEach((b) => (b.onclick = () => humanAct({ type: "trump", suit: +b.dataset.suit })));
     keepAboveDock(bb, y);
@@ -623,27 +628,27 @@ function renderBidboard() {
     const now = G.phase === "bid" && G.toAct === p;
     const val = b !== null ? (hiddenBid(p) ? `<b class="v sec">✓</b>` : `<b class="v">${b}</b>`) : now ? `<b class="v think">…</b>` : `<b class="v wait">?</b>`;
     return `<div class="bchip ${now ? "now" : ""} ${b !== null ? "done" : ""} ${isMe(p) ? "me" : ""}">
-      ${avatarHTML(p)}<span class="bn">${isMe(p) ? "Du" : G.names[p]}${G.dealer === p ? ` <i class="gtag">G</i>` : ""}</span>${val}</div>`;
+      ${avatarHTML(p)}<span class="bn">${isMe(p) ? i18("Du") : pName(p)}${G.dealer === p ? ` <i class="gtag">${i18.pick("G", "D", "R")}</i>` : ""}</span>${val}</div>`;
   }).join("");
   // Balken: ein Feld pro Stich, gefüllt mit den Ansagen, rot darüber hinaus
   const cells = Math.max(G.round, sum);
   let bar = "";
   for (let i = 0; i < cells; i++) bar += `<i class="${i < sum ? (i < G.round ? "f" : "x") : ""}"></i>`;
   const rest = G.round - sum;
-  const msg = rest > 0 ? `noch <b>${rest}</b> Stich${rest === 1 ? "" : "e"} frei` : rest === 0 ? "genau aufgeteilt" : `<b>${-rest}</b> zu viel angesagt`;
+  const msg = rest > 0 ? i18`noch <b>${rest}</b> Stich${rest === 1 ? "" : "e"} frei` : rest === 0 ? i18("genau aufgeteilt") : i18`<b>${-rest}</b> zu viel angesagt`;
   const f = W.forbiddenBid(G);
   const myTurn = G.phase === "bid" && G.toAct === 0;
-  const pick = myTurn ? `<div class="bpick"><div class="bq">Wie viele Stiche machst du?</div>${bidRows(G.round + 1).map((row) =>
-    `<div class="btns">${row.map((b) => `<button class="btn bidn" data-bid="${b}" ${W.legalBids(G).includes(b) ? "" : "disabled title='Plus/minus Eins'"}>${b}</button>`).join("")}</div>`).join("")}</div>` : "";
+  const pick = myTurn ? i18`<div class="bpick"><div class="bq">Wie viele Stiche machst du?</div>${bidRows(G.round + 1).map((row) =>
+    `<div class="btns">${row.map((b) => `<button class="btn bidn" data-bid="${b}" ${W.legalBids(G).includes(b) ? "" : i18("disabled title='Plus/minus Eins'")}>${b}</button>`).join("")}</div>`).join("")}</div>` : "";
   bb.classList.toggle("mine", myTurn);
   const secret = W.bidsHidden(G);
-  const title = G.opts.verdeckt ? (hold ? "Ansagen aufgedeckt!" : "Verdeckter Tipp · alle sagen geheim an")
-    : G.opts.geheim ? "Geheime Vorhersage · aufgedeckt wird erst am Rundenende" : "Ansagen";
+  const title = G.opts.verdeckt ? (hold ? i18("Ansagen aufgedeckt!") : i18("Verdeckter Tipp · alle sagen geheim an"))
+    : G.opts.geheim ? i18("Geheime Vorhersage · aufgedeckt wird erst am Rundenende") : i18("Ansagen");
   const info = secret
-    ? `<div class="bsum">Die Ansagen der anderen siehst du ${G.opts.geheim ? "erst am Rundenende" : "erst, wenn alle angesagt haben"}.</div>`
-    : `<div class="bbar">${bar}</div>
-    <div class="bsum">Angesagt <b>${sum}</b> von ${G.round} – ${msg}${f !== null && myTurn && !onPhone() ? ` · <span class="warn">${f} ist gesperrt (Plus/minus Eins)</span>` : ""}</div>`;
-  bb.innerHTML = `
+    ? i18`<div class="bsum">Die Ansagen der anderen siehst du ${G.opts.geheim ? i18("erst am Rundenende") : i18("erst, wenn alle angesagt haben")}.</div>`
+    : i18`<div class="bbar">${bar}</div>
+    <div class="bsum">Angesagt <b>${sum}</b> von ${G.round} – ${msg}${f !== null && myTurn && !onPhone() ? i18` · <span class="warn">${f} ist gesperrt (Plus/minus Eins)</span>` : ""}</div>`;
+  bb.innerHTML = i18`
     <div class="bt">${title} · ${G.round} Stich${G.round === 1 ? "" : "e"} zu vergeben</div>
     <div class="bchips">${chips}</div>
     ${info}
@@ -704,7 +709,7 @@ function renderTrick() {
   const cards = G.phase === "trickDone" ? G.pending.cards : G.trick;
   const win = G.phase === "trickDone" ? G.pending.winner : null;
   if (G.phase === "play" && !cards.length && !holdBusy()) {
-    const h = el("div", "lead-hint", isMe(G.toAct) ? "Du spielst aus" : `${G.names[G.toAct]} spielt aus`);
+    const h = el("div", "lead-hint", isMe(G.toAct) ? i18("Du spielst aus") : i18`${pName(G.toAct)} spielt aus`);
     const tb = trickBox();
     h.style.left = `${tb.x}px`;
     h.style.top = `${tb.y}px`;
@@ -734,11 +739,11 @@ function renderMe() {
   const mp = $("#me-plate");
   mp.className = `${G.toAct === 0 ? "active" : ""} ${starterOf() === 0 ? "starter" : ""}`;
   const bid = G.bids[0];
-  mp.innerHTML = `
+  mp.innerHTML = i18`
     <div class="avatar-wrap">${avatarHTML(0)}${badgesHTML(0)}</div>
     <div class="me-info">
-      <div class="me-top">${starterOf() === 0 ? starterTag(0) : ""}<b class="me-name">${G.names[0]}</b><span class="pts">${G.scores[0]}</span><span class="ptl">Punkte</span></div>
-      ${bid === null ? `<div class="coins"><span class="lbl">${G.phase === "bid" && G.toAct === 0 ? "du bist dran" : "noch keine Ansage"}</span></div>` : coinsHTML(0)}
+      <div class="me-top">${starterOf() === 0 ? starterTag(0) : ""}<b class="me-name">${pName(0)}</b><span class="pts">${G.scores[0]}</span><span class="ptl">Punkte</span></div>
+      ${bid === null ? `<div class="coins"><span class="lbl">${G.phase === "bid" && G.toAct === 0 ? i18("du bist dran") : i18("noch keine Ansage")}</span></div>` : coinsHTML(0)}
     </div>
     ${tricksHTML(0)}
     ${bubbleHTML(0)}`;
@@ -770,15 +775,15 @@ function renderSortBar() {
     $("#dock").appendChild(bar);
   }
   // Handy: „Letzter Stich“ als kleiner Knopf neben dem Sortieren (oben wäre er über den Gegnern)
-  const last = onPhone() && G.lastTrick && G.phase !== "roundDone" && G.phase !== "gameOver" ? `<button class="btn small lastt" title="Letzter Stich">↺</button>` : "";
+  const last = onPhone() && G.lastTrick && G.phase !== "roundDone" && G.phase !== "gameOver" ? i18`<button class="btn small lastt" title="Letzter Stich">↺</button>` : "";
   // hochkant: alle Karten in einer Reihe (an/aus)
   let canTwo = false;
   if (L.name === "phone" && G.hands[0].length > 1) {
     const cw = parseFloat(getComputedStyle($("#stage")).getPropertyValue("--own-w")) || 92, W0 = $("#hand").clientWidth || 414;
     canTwo = (W0 - cw) / (G.hands[0].length - 1) < cw * 0.42;
   }
-  const one = canTwo ? `<button class="btn small onerow ${oneRow ? "primary" : ""}" title="Alle Karten in einer Reihe"><i></i></button>` : "";
-  bar.innerHTML = `<span>Sortieren</span>${one}${last}<button class="btn small ${sortMode === "rang" ? "primary" : ""}" data-sort="rang">Rang</button><button class="btn small ${sortMode === "farbe" ? "primary" : ""}" data-sort="farbe">Farbe</button>`;
+  const one = canTwo ? i18`<button class="btn small onerow ${oneRow ? "primary" : ""}" title="Alle Karten in einer Reihe"><i></i></button>` : "";
+  bar.innerHTML = i18`<span>Sortieren</span>${one}${last}<button class="btn small ${sortMode === "rang" ? "primary" : ""}" data-sort="rang">Rang</button><button class="btn small ${sortMode === "farbe" ? "primary" : ""}" data-sort="farbe">Farbe</button>`;
   const lt = bar.querySelector(".lastt");
   if (lt) lt.onclick = showLastTrick;
   const ob = bar.querySelector(".onerow");
@@ -808,7 +813,7 @@ function renderHand() {
   const hidden = G.opts.hellsehen && G.round === 1 && G.phase !== "play" && G.phase !== "trickDone";
   if (!hand.length) {
     box.innerHTML = ""; box.dataset.key = "";
-    if (G.phase !== "roundDone" && G.phase !== "gameOver") box.appendChild(el("div", "hand-empty", "Keine Karten mehr auf der Hand"));
+    if (G.phase !== "roundDone" && G.phase !== "gameOver") box.appendChild(el("div", "hand-empty", i18("Keine Karten mehr auf der Hand")));
     return;
   }
   const legal = myLegal();
@@ -896,7 +901,7 @@ function renderHand() {
         }
         if (!ok) {
           const ls = W.leadSuit(G.trick.map((t) => t.c));
-          toast(`Du musst ${W.SUITS[ls].color} bedienen (oder Zauberer/Narr spielen).`);
+          toast(i18`Du musst ${sColor(ls)} bedienen (oder Zauberer/Narr spielen).`);
           Snd.play("err");
           d.classList.add("shake");
           setTimeout(() => d.classList.remove("shake"), 500);
@@ -934,7 +939,7 @@ function tapCard(c) {
     if (handSel !== c) { handSel = c; Snd.play("tick"); applySel(); return; }
     if (!legal.includes(c)) {
       const ls = W.leadSuit(G.trick.map((t) => t.c));
-      toast(`Du musst ${W.SUITS[ls].color} bedienen (oder Zauberer/Narr spielen).`);
+      toast(i18`Du musst ${sColor(ls)} bedienen (oder Zauberer/Narr spielen).`);
       Snd.play("err");
       const d = document.querySelector(`#hand .hc[data-c="${c}"]`);
       if (d) { d.classList.add("shake"); setTimeout(() => d.classList.remove("shake"), 500); }
@@ -987,7 +992,7 @@ function bindHandTouch() {
   // Daumen-Vorschau: liegt frei über allem (nicht mitskaliert), Karte steht über dem Daumen
   const peek = document.createElement("div");
   peek.id = "peek";
-  peek.innerHTML = `<div class="pk-hint">${PLAY_ARROW}<b>SPIELEN</b></div><div class="pk-card"></div>`;
+  peek.innerHTML = i18`<div class="pk-hint">${PLAY_ARROW}<b>SPIELEN</b></div><div class="pk-card"></div>`;
   document.body.appendChild(peek);
   let step = 26;    // so viele Pixel seitlich = eine Karte weiter (wird beim Aufsetzen angepasst)
   const ARM = 64;    // so weit nach oben ziehen (etwa bis zur Karte) = scharf
@@ -1017,7 +1022,7 @@ function bindHandTouch() {
       const lg = myLegal(), c = +peek.dataset.c, bad = !!lg && !lg.includes(c);
       peek.classList.toggle("pre", !lg);
       peek.classList.toggle("bad", bad);
-      peek.querySelector(".pk-hint b").textContent = bad ? "BEDIENEN!" : lg ? "SPIELEN" : "VORMERKEN";
+      peek.querySelector(".pk-hint b").textContent = bad ? i18("BEDIENEN!") : lg ? i18("SPIELEN") : i18("VORMERKEN");
       if (navigator.vibrate) navigator.vibrate(10);
     }
   };
@@ -1102,7 +1107,7 @@ function togglePremove(c, msg = true) {
   premove = premove === c ? null : c;
   Snd.play("tick");
   renderHand();
-  if (premove !== null && msg) toast(`Vorgemerkt: ${W.cardName(c)} – wird gespielt, sobald du dran bist.`);
+  if (premove !== null && msg) toast(i18`Vorgemerkt: ${cName(c)} – wird gespielt, sobald du dran bist.`);
   if (premove !== null && G.phase === "play" && G.toAct === 0 && !busy) playPremove();
 }
 
@@ -1113,42 +1118,42 @@ function renderActions() {
   let h = "";
   const me = G.toAct === 0;
   if (G.phase === "trump" && !intro.flipped) {
-    h = `<div class="waiting">Trumpf wird aufgedeckt<span class="dots"></span></div>`;
+    h = i18`<div class="waiting">Trumpf wird aufgedeckt<span class="dots"></span></div>`;
   } else if (G.phase === "trump") {
     if (me) {
-      h = `<h4>Trumpf wählen</h4><div class="hint">Wähle in der Tischmitte die Trumpffarbe.</div>`;
+      h = i18`<h4>Trumpf wählen</h4><div class="hint">Wähle in der Tischmitte die Trumpffarbe.</div>`;
       a.classList.add("mine");
-    } else h = `<div class="waiting">${G.names[G.toAct]} wählt die Trumpffarbe<span class="dots"></span></div>`;
+    } else h = i18`<div class="waiting">${pName(G.toAct)} wählt die Trumpffarbe<span class="dots"></span></div>`;
   } else if (G.phase === "bid") {
     if (me) {
       const allowed = W.legalBids(G);
       const f = W.forbiddenBid(G);
-      h = `<h4>Deine Ansage</h4><div class="hint">Wähle in der Tischmitte, wie viele Stiche du machst.<br>Tasten 0–9 gehen auch.</div>
-        ${G.opts.hellsehen && G.round === 1 ? `<div class="hint">Hellsehen: Du siehst nur die Karten der anderen!</div>` : ""}`;
+      h = i18`<h4>Deine Ansage</h4><div class="hint">Wähle in der Tischmitte, wie viele Stiche du machst.<br>Tasten 0–9 gehen auch.</div>
+        ${G.opts.hellsehen && G.round === 1 ? i18`<div class="hint">Hellsehen: Du siehst nur die Karten der anderen!</div>` : ""}`;
       a.classList.add("mine");
-    } else h = `<div class="waiting">${G.names[G.toAct]} überlegt die Ansage<span class="dots"></span></div>`;
+    } else h = i18`<div class="waiting">${pName(G.toAct)} überlegt die Ansage<span class="dots"></span></div>`;
   } else if (G.phase === "play") {
     if (me) {
       const cards = G.trick.map((t) => t.c);
       const ls = W.leadSuit(cards);
       let rule;
-      if (!cards.length) rule = "Du spielst aus – freie Wahl.";
-      else if (ls === W.ZAUBERER) rule = "Ein Zauberer liegt vorn – du darfst jede Karte spielen.";
-      else if (G.opts.zfrei && cards.some(W.isZ)) rule = "Ein Zauberer liegt im Stich – Hausregel: du darfst jede Karte spielen.";
-      else if (ls === null) rule = "Bisher nur Narren – die nächste Farbkarte bestimmt die Farbe.";
-      else rule = `Bedienen: ${suitChip(ls)} – Zauberer und Narr gehen immer`;
+      if (!cards.length) rule = i18("Du spielst aus – freie Wahl.");
+      else if (ls === W.ZAUBERER) rule = i18("Ein Zauberer liegt vorn – du darfst jede Karte spielen.");
+      else if (G.opts.zfrei && cards.some(W.isZ)) rule = i18("Ein Zauberer liegt im Stich – Hausregel: du darfst jede Karte spielen.");
+      else if (ls === null) rule = i18("Bisher nur Narren – die nächste Farbkarte bestimmt die Farbe.");
+      else rule = i18`Bedienen: ${suitChip(ls)} – Zauberer und Narr gehen immer`;
       const need = G.bids[0] - G.won[0];
-      const goal = need > 0 ? `Du brauchst noch <b>${need}</b> Stich${need === 1 ? "" : "e"}.` : need === 0 ? "Ziel erreicht – keinen Stich mehr!" : `<span class="warn">${-need} Stich${need === -1 ? "" : "e"} zu viel.</span>`;
-      h = `<h4>Du bist dran – spiel eine Karte</h4><div class="hint">${rule}</div><div class="hint">${goal}</div>`;
+      const goal = need > 0 ? i18`Du brauchst noch <b>${need}</b> Stich${need === 1 ? "" : "e"}.` : need === 0 ? i18("Ziel erreicht – keinen Stich mehr!") : i18`<span class="warn">${-need} Stich${need === -1 ? "" : "e"} zu viel.</span>`;
+      h = i18`<h4>Du bist dran – spiel eine Karte</h4><div class="hint">${rule}</div><div class="hint">${goal}</div>`;
       a.classList.add("mine");
-    } else h = `<div class="waiting">${G.names[G.toAct]} spielt<span class="dots"></span></div>`;
+    } else h = i18`<div class="waiting">${pName(G.toAct)} spielt<span class="dots"></span></div>`;
   } else if (G.phase === "trickDone") {
     const w = G.pending.winner;
-    h = `<div class="waiting"><b>${isMe(w) ? "Du gewinnst" : `${G.names[w]} gewinnt`}</b> den Stich.</div>`;
+    h = i18`<div class="waiting"><b>${isMe(w) ? i18("Du gewinnst") : i18`${pName(w)} gewinnt`}</b> den Stich.</div>`;
   } else if (G.phase === "roundDone") {
-    h = `<h4>Runde ${G.round} ist vorbei</h4><div class="btns"><button class="btn primary" id="show-res">Abrechnung ansehen</button></div>`;
+    h = i18`<h4>Runde ${G.round} ist vorbei</h4><div class="btns"><button class="btn primary" id="show-res">Abrechnung ansehen</button></div>`;
   } else if (G.phase === "gameOver") {
-    h = `<h4>Spiel vorbei</h4><div class="btns"><button class="btn primary" id="show-end">Ergebnis</button><button class="btn" id="again">Neues Spiel</button></div>`;
+    h = i18`<h4>Spiel vorbei</h4><div class="btns"><button class="btn primary" id="show-end">Ergebnis</button><button class="btn" id="again">Neues Spiel</button></div>`;
   }
   a.innerHTML = h;
   a.querySelectorAll("[data-suit]").forEach((b) => (b.onclick = () => humanAct({ type: "trump", suit: +b.dataset.suit })));
@@ -1164,11 +1169,11 @@ function renderActions() {
 }
 
 function tipLine() {
-  if (!tip) return `<button class="tipbtn" id="tip-btn">💡 Was würde die KI tun?</button>`;
-  if (tip.bid !== undefined) return `<div class="hint">💡 Die KI würde <b>${tip.bid}</b> ansagen (erwartet ${fmtEv(tip.ev)}).</div>`;
-  return `<div class="hint">💡 Die KI würde <b>${W.cardName(tip.card)}</b> spielen (erwartet ${fmtEv(tip.ev)}).</div>`;
+  if (!tip) return i18`<button class="tipbtn" id="tip-btn">💡 Was würde die KI tun?</button>`;
+  if (tip.bid !== undefined) return i18`<div class="hint">💡 Die KI würde <b>${tip.bid}</b> ansagen (erwartet ${fmtEv(tip.ev)}).</div>`;
+  return i18`<div class="hint">💡 Die KI würde <b>${cName(tip.card)}</b> spielen (erwartet ${fmtEv(tip.ev)}).</div>`;
 }
-const fmtEv = (v) => `${v >= 0 ? "+" : ""}${Math.round(v)} Punkte`;
+const fmtEv = (v) => i18`${v >= 0 ? "+" : ""}${Math.round(v)} Punkte`;
 
 // ------------------------------------------------------------------ Trainingsmodus (geheim: 5× aufs Logo tippen)
 // Deine Ansage bzw. Karte wird erst nach dem KI-Vergleich ausgeführt: was die KI täte, warum, und was es kostet.
@@ -1182,7 +1187,7 @@ function trainNeeded(a) {
   if (a.type === "play") return W.legal(G, 0).length > 1;
   return false;
 }
-const tFmt = (v, d = 1) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
+const tFmt = (v, d = 1) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString(i18.pick("de-DE", "en-GB", "es-ES"), { minimumFractionDigits: d, maximumFractionDigits: d });
 const tPts = (v) => `${v >= 0 ? "+" : "−"}${Math.abs(Math.round(v))}`;
 function tBars(items, labelOf, best, mine) {
   const vals = items.map((x) => x.ev);
@@ -1208,7 +1213,7 @@ function trainClose() {
 function trainGate(action) {
   trainOpen = { action, data: null };
   if (action.type === "play") { handSel = action.card; applySel(); }
-  trainSheet(`<div class="tr-head"><h3>🎓 KI-Vergleich</h3></div><div class="waiting">KI rechnet<span class="dots"></span></div>`);
+  trainSheet(i18`<div class="tr-head"><h3>🎓 KI-Vergleich</h3></div><div class="waiting">KI rechnet<span class="dots"></span></div>`);
   setTimeout(() => {
     if (!trainOpen || trainOpen.action !== action || !G) return;
     try {
@@ -1248,9 +1253,9 @@ function trainDecide(action, d, takeAI) {
 }
 function trainButtons(action, d, isBid) {
   const same = isBid ? d.ai === action.n : d.same;
-  const mineLbl = isBid ? `Meine nehmen (${action.n})` : "Meine spielen";
-  const aiLbl = isBid ? `KI-Ansage nehmen (${d.ai})` : "KI-Karte spielen";
-  return `<div class="tr-btns">${same ? `<button class="btn primary" id="tr-mine">Weiter</button>`
+  const mineLbl = isBid ? i18`Meine nehmen (${action.n})` : i18("Meine spielen");
+  const aiLbl = isBid ? i18`KI-Ansage nehmen (${d.ai})` : i18("KI-Karte spielen");
+  return `<div class="tr-btns">${same ? i18`<button class="btn primary" id="tr-mine">Weiter</button>`
     : `<button class="btn" id="tr-mine">${mineLbl}</button><button class="btn primary" id="tr-ai">${aiLbl}</button>`}</div>`;
 }
 function trainBind(action, d) {
@@ -1261,45 +1266,45 @@ function trainBind(action, d) {
 function trainShowBid(action, d) {
   const same = d.ai === action.n;
   const b = d.breakdown;
-  const calc = b ? `<section><h4>Karten-Rechnung <small>Faustregel: so viel ist jede Karte wert</small></h4>
-      <div class="tr-calc">${b.rows.map((r) => `<div class="tr-row"><span class="tc">${rvCard(r.c, 22)}</span><span class="tn">${W.cardName(r.c)}${r.c < 52 && W.suitOf(r.c) === G.trump ? " <em>Trumpf</em>" : ""}<small>${r.why}</small></span><b>${tFmt(r.v, 2)}</b></div>`).join("")}
+  const calc = b ? i18`<section><h4>Karten-Rechnung <small>Faustregel: so viel ist jede Karte wert</small></h4>
+      <div class="tr-calc">${b.rows.map((r) => `<div class="tr-row"><span class="tc">${rvCard(r.c, 22)}</span><span class="tn">${cName(r.c)}${r.c < 52 && W.suitOf(r.c) === G.trump ? i18(" <em>Trumpf</em>") : ""}<small>${r.why}</small></span><b>${tFmt(r.v, 2)}</b></div>`).join("")}
       ${b.extra.map((x) => `<div class="tr-row ex"><span class="tn">${x.text}</span><b>${x.v === null ? "" : (x.v >= 0 ? "+" : "−") + tFmt(Math.abs(x.v), 2)}</b></div>`).join("")}
       <div class="tr-row sum"><span class="tn">Summe</span><b>≈ ${tFmt(b.total, 1)} Stiche</b></div></div></section>` : "";
-  const sim = `<section><h4>Simulation <small>${d.samples}× die Runde zu Ende gespielt, Ø Punkte je Ansage</small></h4>
+  const sim = i18`<section><h4>Simulation <small>${d.samples}× die Runde zu Ende gespielt, Ø Punkte je Ansage</small></h4>
       ${tBars(d.ev.map((e) => ({ ...e, key: e.b })), (x) => `${x.b}`, d.ai, action.n)}</section>`;
-  const nn = d.nn ? `<section><h4>Trainierte KI (Schwer) <small>wie sicher sie sich ist</small></h4>
+  const nn = d.nn ? i18`<section><h4>Trainierte KI (Schwer) <small>wie sicher sie sich ist</small></h4>
       <div class="tr-nn">${d.nn.slice(0, 4).map((x) => `<span class="${x.b === action.n ? "mine" : ""}"><b>${x.b}</b> ${Math.round(x.p * 100)} %</span>`).join("")}</div></section>` : "";
   const notes = d.notes.length ? `<ul class="tr-notes">${d.notes.map((t) => `<li>${t}</li>`).join("")}</ul>` : "";
-  trainSheet(`<div class="tr-head"><h3>🎓 Ansage – KI-Vergleich</h3><button class="round small" id="tr-x" title="Andere Zahl wählen">✕</button></div>
-    <div class="tr-vs ${same ? "ok" : "diff"}"><span>Du <b>${action.n}</b></span><span>KI <b>${d.ai}</b></span>${same ? "<em>✓ gleich</em>" : ""}</div>
+  trainSheet(i18`<div class="tr-head"><h3>🎓 Ansage – KI-Vergleich</h3><button class="round small" id="tr-x" title="Andere Zahl wählen">✕</button></div>
+    <div class="tr-vs ${same ? "ok" : "diff"}"><span>Du <b>${action.n}</b></span><span>KI <b>${d.ai}</b></span>${same ? i18("<em>✓ gleich</em>") : ""}</div>
     ${notes}${calc}${sim}${nn}${trainButtons(action, d, true)}`);
   trainBind(action, d);
 }
 function trainShowCard(action, d) {
-  const lossTxt = !d.same && d.loss >= 1 ? `<div class="tr-loss">Laut Simulation kostet deine Wahl etwa <b>${Math.round(d.loss)} Punkte</b> in dieser Runde.</div>`
-    : !d.same ? `<div class="tr-loss ok">Laut Simulation fast gleich gut.</div>` : "";
-  trainSheet(`<div class="tr-head"><h3>🎓 Karte – KI-Vergleich</h3><button class="round small" id="tr-x" title="Andere Karte wählen">✕</button></div>
-    ${G.trick.length ? `<div class="tr-trick"><span>Im Stich</span>${G.trick.map((t) => `<div>${rvCard(t.c, 30)}<small>${nameOf(t.p)}</small></div>`).join("")}<span class="need">${(() => { const n = G.bids[0] - G.won[0]; return n > 0 ? `Du brauchst noch ${n}` : n === 0 ? "Du brauchst keinen mehr" : `${-n} zu viel`; })()}</span></div>`
-      : `<div class="tr-trick"><span>Du spielst aus</span><span class="need">${(() => { const n = G.bids[0] - G.won[0]; return n > 0 ? `Du brauchst noch ${n}` : n === 0 ? "Du brauchst keinen mehr" : `${-n} zu viel`; })()}</span></div>`}
-    <div class="tr-cards ${d.same ? "ok" : "diff"}"><div><span>Du</span>${rvCard(d.mine, 52)}</div><div><span>KI</span>${rvCard(d.ai, 52)}</div>${d.same ? "<em>✓ gleiche Karte</em>" : ""}</div>
+  const lossTxt = !d.same && d.loss >= 1 ? i18`<div class="tr-loss">Laut Simulation kostet deine Wahl etwa <b>${Math.round(d.loss)} Punkte</b> in dieser Runde.</div>`
+    : !d.same ? i18`<div class="tr-loss ok">Laut Simulation fast gleich gut.</div>` : "";
+  trainSheet(i18`<div class="tr-head"><h3>🎓 Karte – KI-Vergleich</h3><button class="round small" id="tr-x" title="Andere Karte wählen">✕</button></div>
+    ${G.trick.length ? i18`<div class="tr-trick"><span>Im Stich</span>${G.trick.map((t) => `<div>${rvCard(t.c, 30)}<small>${nameOf(t.p)}</small></div>`).join("")}<span class="need">${(() => { const n = G.bids[0] - G.won[0]; return n > 0 ? i18`Du brauchst noch ${n}` : n === 0 ? i18("Du brauchst keinen mehr") : i18`${-n} zu viel`; })()}</span></div>`
+      : i18`<div class="tr-trick"><span>Du spielst aus</span><span class="need">${(() => { const n = G.bids[0] - G.won[0]; return n > 0 ? i18`Du brauchst noch ${n}` : n === 0 ? i18("Du brauchst keinen mehr") : i18`${-n} zu viel`; })()}</span></div>`}
+    <div class="tr-cards ${d.same ? "ok" : "diff"}"><div><span>Du</span>${rvCard(d.mine, 52)}</div><div><span>KI</span>${rvCard(d.ai, 52)}</div>${d.same ? i18("<em>✓ gleiche Karte</em>") : ""}</div>
     <p class="tr-why"><b>KI:</b> ${d.whyAI}</p>
-    ${d.whyMine ? `<p class="tr-why"><b>Du:</b> ${d.whyMine}</p>` : ""}
+    ${d.whyMine ? i18`<p class="tr-why"><b>Du:</b> ${d.whyMine}</p>` : ""}
     ${lossTxt}
     <section><h4>Simulation <small>Ø Punkte dieser Runde je Karte</small></h4>
-      ${tBars(d.ev.map((e) => ({ ...e, key: e.c })), (x) => rvCard(x.c, 18) + `<span class="tcn">${W.cardName(x.c)}</span>`, d.ai, d.mine)}</section>
+      ${tBars(d.ev.map((e) => ({ ...e, key: e.c })), (x) => rvCard(x.c, 18) + `<span class="tcn">${cName(x.c)}</span>`, d.ai, d.mine)}</section>
     ${trainButtons(action, d, false)}`);
   trainBind(action, d);
 }
 function trainResultHTML() {
   const t = G.train;
   if (!t || !(t.bids + t.cards)) return "";
-  const nm = (x) => (x.bid ? `Ansage ${x.mine} statt ${x.ai}` : `${W.cardName(x.mine)} statt ${W.cardName(x.ai)}`);
-  return `<div class="res-train"><h4>🎓 Training</h4>
+  const nm = (x) => (x.bid ? i18`Ansage ${x.mine} statt ${x.ai}` : i18`${cName(x.mine)} statt ${cName(x.ai)}`);
+  return i18`<div class="res-train"><h4>🎓 Training</h4>
     <div class="rt-grid"><div><b>${t.bidsSame}/${t.bids}</b><span>Ansagen wie die KI</span></div>
     <div><b>${t.cardsSame}/${t.cards}</b><span>Karten wie die KI</span></div>
     <div><b>${t.switched}</b><span>zur KI gewechselt</span></div>
     <div><b>≈ ${Math.round(t.loss)}</b><span>Punkte durch Abweichungen verloren</span></div></div>
-    ${t.worst.length ? `<div class="rt-worst"><span>Teuerste Abweichungen</span>${t.worst.map((x) => `<div>Runde ${x.round}: ${nm(x)} <b>−${x.loss}</b></div>`).join("")}</div>` : ""}</div>`;
+    ${t.worst.length ? i18`<div class="rt-worst"><span>Teuerste Abweichungen</span>${t.worst.map((x) => i18`<div>Runde ${x.round}: ${nm(x)} <b>−${x.loss}</b></div>`).join("")}</div>` : ""}</div>`;
 }
 
 /** Geheimknopf: 5× schnell aufs Logo → Trainingsmodus an/aus, mit Farbwelle vom Logo aus */
@@ -1328,7 +1333,7 @@ function trainToggle(x, y) {
   document.body.appendChild(w);
   setTimeout(() => { document.body.classList.toggle("training", TRAIN); Music.setState({ training: TRAIN }); }, 620);
   setTimeout(() => w.remove(), 1300);
-  setTimeout(() => toast(TRAIN ? "🎓 Trainingsmodus an – die KI erklärt dir jeden Zug" : "Trainingsmodus aus"), 700);
+  setTimeout(() => toast(TRAIN ? i18("🎓 Trainingsmodus an – die KI erklärt dir jeden Zug") : i18("Trainingsmodus aus")), 700);
 }
 
 function askTip() {
@@ -1343,7 +1348,7 @@ function askTip() {
 function renderLog() {
   const list = $("#log-list");
   if (!$("#log").classList.contains("open")) return;
-  list.innerHTML = G.log.map((e) => `<li class="${e.kind}">${e.text}</li>`).join("");
+  list.innerHTML = G.log.map((e) => `<li class="${e.kind}">${i18(e.text)}</li>`).join("");
   list.scrollTop = list.scrollHeight;
 }
 
@@ -1424,7 +1429,7 @@ async function autoFinish() {
   autoRun = true;
   clearTimeout(botTimer);
   closeOverlay();
-  toast("⏭ Die KI spielt die Partie für dich zu Ende …");
+  toast(i18("⏭ Die KI spielt die Partie für dich zu Ende …"));
   let k = 0;
   while (G.phase !== "gameOver" && k < 20000) {
     let a;
@@ -1467,7 +1472,7 @@ function apply(action, fromRect = null) {
   try {
     ev = W.act(G, action);
   } catch (e) {
-    toast(e.message);
+    toast(i18(e.message));
     Snd.play("err");
     return null;
   }
@@ -1500,11 +1505,11 @@ function handleEvent(ev) {
   if (!ev) return;
   if (ev.kind === "bid") {
     if (G.phase === "play") startBidHold();   // das war die letzte Ansage
-    bubbles[ev.p] = { html: hiddenBid(ev.p) ? `<small>Ansage</small>✓` : `<small>Ansage</small>${ev.n}`, until: Date.now() + 2600 };
+    bubbles[ev.p] = { html: hiddenBid(ev.p) ? i18`<small>Ansage</small>✓` : i18`<small>Ansage</small>${ev.n}`, until: Date.now() + 2600 };
     setTimeout(() => G && render(), 2650);
     Snd.play("tick");
   } else if (ev.kind === "trump") {
-    toast(`${isMe(ev.p) ? "Du wählst" : `${G.names[ev.p]} wählt`} Trumpf: ${W.SUITS[ev.suit].color}`);
+    toast(i18`${isMe(ev.p) ? i18("Du wählst") : i18`${pName(ev.p)} wählt`} Trumpf: ${sColor(ev.suit)}`);
     Snd.play("wizard");
   } else if (ev.kind === "play") {
     if (Snd.on && !FAST && Music.cardPlayed(ev.card)) Snd.play("card");   // Karte erklingt als Ton im Takt, darunter leise der Snap
@@ -1514,8 +1519,8 @@ function handleEvent(ev) {
     dealAnim = true;
     startReveal();
     bubbles = {};
-    if (G.trumpCard !== null && W.isZ(G.trumpCard)) setTimeout(() => toast(`Zauberer aufgedeckt – ${isMe(G.dealer) ? "du bestimmst" : `${G.names[G.dealer]} bestimmt`} den Trumpf.`), 500);
-    else if (G.trumpCard !== null && W.isN(G.trumpCard)) setTimeout(() => toast("Narr aufgedeckt – diese Runde gibt es keinen Trumpf."), 500);
+    if (G.trumpCard !== null && W.isZ(G.trumpCard)) setTimeout(() => toast(i18`Zauberer aufgedeckt – ${isMe(G.dealer) ? i18("du bestimmst") : i18`${pName(G.dealer)} bestimmt`} den Trumpf.`), 500);
+    else if (G.trumpCard !== null && W.isN(G.trumpCard)) setTimeout(() => toast(i18("Narr aufgedeckt – diese Runde gibt es keinen Trumpf.")), 500);
   }
 }
 
@@ -1536,7 +1541,7 @@ function playPremove() {
     if (!G.hands[0].includes(c)) { renderHand(); return; }
     if (!W.legal(G, 0).includes(c)) {
       const ls = W.leadSuit(G.trick.map((t) => t.c));
-      toast(`Vorgemerkte Karte geht nicht – du musst ${ls !== null && ls < 4 ? W.SUITS[ls].color : "anders"} bedienen.`);
+      toast(i18`Vorgemerkte Karte geht nicht – du musst ${ls !== null && ls < 4 ? sColor(ls) : i18("anders")} bedienen.`);
       Snd.play("err");
       renderHand();
       return;
@@ -1680,21 +1685,21 @@ function showRoundResult() {
     const idx = start.order.indexOf(p);
     return `<div class="rr ${isMe(p) ? "me" : ""}" data-p="${p}" style="top:${idx * RR_H}px">
       <span class="pl">${start.place[p]}.</span>
-      <span class="nmc">${avatarHTML(p)}${G.names[p]}<i class="mv"></i></span>
+      <span class="nmc">${avatarHTML(p)}${pName(p)}<i class="mv"></i></span>
       <span>${h.bids[p]}</span>
       <span class="${hit ? "ok" : "miss"}">${h.won[p]} ${hit ? "✓" : "✗"}</span>
       <span class="d ${h.delta[p] >= 0 ? "pos" : "neg"}">${h.delta[p] > 0 ? "+" : ""}${h.delta[p]}</span>
       <span class="t">${animate ? h.total[p] - h.delta[p] : h.total[p]}</span></div>`;
   }).join("");
   const mine = h.bids[0] === h.won[0];
-  overlay(`
+  overlay(i18`
     <h2>Runde ${G.round} von ${G.rounds}</h2>
-    <p class="sub">${mine ? "🎯 Du hast deine Vorhersage genau getroffen!" : `Knapp daneben: ${h.bids[0]} angesagt, ${h.won[0]} gemacht.`}</p>
+    <p class="sub">${mine ? i18("🎯 Du hast deine Vorhersage genau getroffen!") : i18`Knapp daneben: ${h.bids[0]} angesagt, ${h.won[0]} gemacht.`}</p>
     <div class="rres">
       <div class="rr h"><span class="pl">#</span><span class="nmc">Spieler</span><span>Ansage</span><span>Stiche</span><span>Punkte</span><span>Gesamt</span></div>
       <div class="rlist" style="height:${G.n * RR_H}px">${rows}</div>
     </div>
-    <button class="bigbtn" id="next-round">${last ? "Zum Endergebnis" : `Weiter zu Runde ${G.round + 1}`}</button>
+    <button class="bigbtn" id="next-round">${last ? i18("Zum Endergebnis") : i18`Weiter zu Runde ${G.round + 1}`}</button>
     <button class="bigbtn alt" id="open-block">📜 Block der Wahrheit</button>`, "rres");
   $("#next-round").onclick = () => { closeOverlay(); apply({ type: "next" }); schedule(); };
   $("#open-block").onclick = () => showBlock(showRoundResult);
@@ -1746,7 +1751,7 @@ function countUp(h, before, after) {
 function showBlock(back = null) {
   if (!G) return;
   const ps = [...Array(G.n).keys()];
-  const head = `<tr><th class="rn">Runde</th>${ps.map((p) => `<th colspan="2" class="pc" style="color:${SEAT_COLORS[p]}">${G.names[p]}</th>`).join("")}</tr>`;
+  const head = i18`<tr><th class="rn">Runde</th>${ps.map((p) => `<th colspan="2" class="pc" style="color:${SEAT_COLORS[p]}">${pName(p)}</th>`).join("")}</tr>`;
   let body = "";
   for (let r = 1; r <= G.rounds; r++) {
     const h = G.history[r - 1];
@@ -1758,20 +1763,20 @@ function showBlock(back = null) {
         body += `<td class="pc"><span class="bt">${h.bids[p]} → ${h.won[p]}</span></td><td><span class="tot">${h.total[p]}</span> <span class="d ${d >= 0 ? "pos" : "neg"}">${d > 0 ? "+" : ""}${d}</span></td>`;
       } else if (cur) {
         const b = G.bids[p] !== null && hiddenBid(p) ? "?" : G.bids[p];
-        body += `<td class="pc"><span class="bt">${b === null ? "–" : `Ansage ${b}`}</span></td><td><span class="bt">${b === null ? "" : `${G.won[p]} Stiche`}</span></td>`;
+        body += `<td class="pc"><span class="bt">${b === null ? "–" : i18`Ansage ${b}`}</span></td><td><span class="bt">${b === null ? "" : i18`${G.won[p]} Stiche`}</span></td>`;
       } else body += `<td class="pc"></td><td></td>`;
     }
     body += "</tr>";
   }
   const hits = ps.map((p) => G.history.filter((h) => h.bids[p] === h.won[p]).length);
   const graph = blockView === "grafik";
-  const chart = G.history.length ? chartSVG() : `<p class="sub" style="padding:30px 0">Die Grafik erscheint nach der ersten Runde.</p>`;
-  overlay(`
+  const chart = G.history.length ? chartSVG() : i18`<p class="sub" style="padding:30px 0">Die Grafik erscheint nach der ersten Runde.</p>`;
+  overlay(i18`
     <button class="round small close" id="blk-close">✕</button>
     <div class="seg blk-view"><button data-v="tabelle" class="${graph ? "" : "on"}">▦ Tabelle</button><button data-v="grafik" class="${graph ? "on" : ""}">📈 Verlauf</button></div>
     <h2>📜 Block der Wahrheit</h2>
     ${graph ? `<div class="block-graph">${chart}</div>` : `<div class="block-wrap"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`}
-    <div class="block-sum">${ps.map((p) => `<span class="pill"><i style="background:${SEAT_COLORS[p]}"></i>${G.names[p]}: <b>${G.scores[p]}</b> · ${hits[p]}/${G.history.length} getroffen</span>`).join(" ")}</div>`, "block");
+    <div class="block-sum">${ps.map((p) => i18`<span class="pill"><i style="background:${SEAT_COLORS[p]}"></i>${pName(p)}: <b>${G.scores[p]}</b> · ${hits[p]}/${G.history.length} getroffen</span>`).join(" ")}</div>`, "block");
   $("#blk-close").onclick = () => (back ? back() : closeOverlay());
   document.querySelectorAll(".blk-view button").forEach((b) => (b.onclick = () => {
     blockView = b.dataset.v;
@@ -1788,9 +1793,9 @@ let blockView = store.get("wz-block", "tabelle");
 function showLastTrick() {
   if (!G || !G.lastTrick) return;
   const lt = G.lastTrick;
-  overlay(`<h2>Letzter Stich</h2>
+  overlay(i18`<h2>Letzter Stich</h2>
     <div class="lt-row">${lt.cards.map((t) => `<div class="it ${t.p === lt.winner ? "win" : ""}">${cardHTML(t.c)}<span>${nameOf(t.p)}</span></div>`).join("")}</div>
-    <p class="sub">${isMe(lt.winner) ? "Du hast" : `${G.names[lt.winner]} hat`} ihn gewonnen.</p>
+    <p class="sub">${isMe(lt.winner) ? i18("Du hast") : i18`${pName(lt.winner)} hat`} ihn gewonnen.</p>
     <button class="bigbtn alt" id="lt-close">Schließen</button>`);
   $("#lt-close").onclick = closeOverlay;
 }
@@ -1819,17 +1824,17 @@ function chartSVG() {
     g += `<circle cx="${lx}" cy="${ly}" r="4" fill="${SEAT_COLORS[p]}"/>`;
   }
   return `<svg class="chart" viewBox="0 0 ${Wd} ${Ht}">${g}</svg>
-    <div class="legend">${G.names.map((nm, p) => `<span><i style="background:${SEAT_COLORS[p]}"></i>${nm}</span>`).join("")}</div>`;
+    <div class="legend">${G.names.map((nm, p) => `<span><i style="background:${SEAT_COLORS[p]}"></i>${shownName(nm)}</span>`).join("")}</div>`;
 }
 
 /** Kasten im Endergebnis: gegen welche KI-Stufe und mit welchen Regeln gespielt wurde */
 function gameInfoHTML() {
   const o = G.opts || {};
-  const rules = [o.pm1 && "Plus/minus Eins", o.hellsehen && "Hellsehen", o.verdeckt && "Verdeckter Tipp", o.geheim && "Geheime Vorhersage", o.zfrei && "Nach Zauberer frei"].filter(Boolean);
-  return `<div class="res-info">
+  const rules = [o.pm1 && i18("Plus/minus Eins"), o.hellsehen && i18("Hellsehen"), o.verdeckt && i18("Verdeckter Tipp"), o.geheim && i18("Geheime Vorhersage"), o.zfrei && i18("Nach Zauberer frei")].filter(Boolean);
+  return i18`<div class="res-info">
     <div><span>KI-Stufe</span><b>${LEVEL_NAME[cfg.level] || cfg.level}</b></div>
     <div><span>Spieler</span><b>${G.n}</b></div>
-    <div class="wide"><span>Regeln</span><b>${rules.length ? rules.join(" · ") : "Standard (offizielle Regeln)"}</b></div></div>`;
+    <div class="wide"><span>Regeln</span><b>${rules.length ? rules.join(" · ") : i18("Standard (offizielle Regeln)")}</b></div></div>`;
 }
 function showResults() {
   if (!G) return;
@@ -1837,16 +1842,16 @@ function showResults() {
   const rk = W.ranking(G);
   const iWin = rk[0].score === G.scores[0];
   const hits = (p) => G.history.filter((h) => h.bids[p] === h.won[p]).length;
-  const rows = rk.map((r) => `<div class="r ${r.place === 1 ? "win" : ""}">
-      <span>${r.place === 1 ? "👑" : `${r.place}.`} ${G.names[r.p]} <span class="st">· ${hits(r.p)} von ${G.history.length} Vorhersagen getroffen</span></span>
+  const rows = rk.map((r) => i18`<div class="r ${r.place === 1 ? "win" : ""}">
+      <span>${r.place === 1 ? "👑" : `${r.place}.`} ${pName(r.p)} <span class="st">· ${hits(r.p)} von ${G.history.length} Vorhersagen getroffen</span></span>
       <span class="num">${r.score}</span></div>`).join("");
   const tie = rk.filter((r) => r.place === 1).length > 1;
-  overlay(`<h2>${iWin ? (tie ? "Geteilter Sieg!" : "Du gewinnst!") : `${G.names[rk[0].p]} gewinnt`}</h2>
+  overlay(i18`<h2>${iWin ? (tie ? i18("Geteilter Sieg!") : i18("Du gewinnst!")) : i18`${pName(rk[0].p)} gewinnt`}</h2>
     ${gameInfoHTML()}
     ${trainResultHTML()}
     <div class="results">${rows}</div>
     ${chartSVG()}
-    ${coach && coach.points.length > 3 ? `<button class="bigbtn" id="res-review">🔮 Deine Partie im Rückblick</button>` : ""}
+    ${coach && coach.points.length > 3 ? i18`<button class="bigbtn" id="res-review">🔮 Deine Partie im Rückblick</button>` : ""}
     <button class="bigbtn ${coach && coach.points.length > 3 ? "alt" : ""}" id="res-new">Neues Spiel</button>
     <button class="bigbtn alt" id="res-block">📜 Block der Wahrheit</button>`, "results");
   $("#res-new").onclick = showStart;
@@ -1873,8 +1878,8 @@ const rvRing = (frac, center) => `<svg class="rv-ring" viewBox="0 0 42 42" aria-
 const rvMeter = (label, a) => (a ? `<div class="rv-meter"><span>${label}</span><span class="mbar"><i data-w="${Math.round((100 * a.agree) / a.n)}"></i></span><b>${Math.round((100 * a.agree) / a.n)} %</b></div>` : "");
 const rvTile = (num, label, cls = "") => `<div class="rv-tile ${cls}"><b>${num}</b><span>${label}</span></div>`;
 const rvDelta = (d) => (Math.abs(d) < 1 ? `<span class="dl eq">±0</span>` : `<span class="dl ${d > 0 ? "up" : "down"}">${d > 0 ? "+" : "−"}${Math.abs(d)}</span>`);
-const rvTrumpChip = (t) => (t === null || t === undefined ? `<span class="schip none">kein Trumpf</span>` : Cards.suitChip(t));
-const rvName = (p) => (p === 0 ? "Du" : G.names[p]);
+const rvTrumpChip = (t) => (t === null || t === undefined ? i18`<span class="schip none">kein Trumpf</span>` : Cards.suitChip(t));
+const rvName = (p) => (p === 0 ? i18("Du") : pName(p));
 
 function rvChance(name, color, b, a, me) {
   return `<div class="rv-cr${me ? " me" : ""}" style="--c:${color}"><span class="cn">${name}${rvDelta(Math.round((a - b) * 100))}</span>
@@ -1907,23 +1912,23 @@ function rvChart(S) {
     const by = Math.max(T + 10, Math.min(y(S.points[m.i - 1]), y(S.points[m.i])) - 20);
     return `<g class="tm${m.kind === "ai" ? " ai" : ""}" data-m="${k}"><line x1="${mx}" x2="${mx}" y1="${by + 9}" y2="${my}"/><rect x="${mx - 9}" y="${by - 9}" width="18" height="18"/><text x="${mx}" y="${by + 4}" text-anchor="middle">${k + 1}</text></g>`;
   }).join("");
-  return `<svg class="rv-chart" viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Siegchance im Spielverlauf">${g}${others}
+  return i18`<svg class="rv-chart" viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Siegchance im Spielverlauf">${g}${others}
     <path class="me" style="stroke:${SEAT_COLORS[0]}" d="${path(S.points)}"/>
     <line class="cross" x1="0" x2="0" y1="${T}" y2="${y(0)}" style="display:none"/><rect class="dot" width="8" height="8" style="display:none"/>${marks}</svg>`;
 }
 
 // ---- Replays: Daten für das kleine Fenster
 let RV_LIST = [];
-const rvPlayBtn = (spec) => { RV_LIST.push(spec); return `<button class="rv-play" data-rp="${RV_LIST.length - 1}" title="Nachspielen" aria-label="Nachspielen">▶</button>`; };
+const rvPlayBtn = (spec) => { RV_LIST.push(spec); return i18`<button class="rv-play" data-rp="${RV_LIST.length - 1}" title="Nachspielen" aria-label="Nachspielen">▶</button>`; };
 /** Stich nachspielen. ai = { you, ai } markiert deine Karte und zeigt, was die KI gespielt hätte. */
 function rvTrickSpec(t, extra = {}) {
   const won = (t.wonAll || []).slice();
   if (won.length) won[t.winner] -= 1;   // vor dem Stich
-  return { type: "trick", title: `Runde ${t.round} · Stich ${t.no}`, cards: t.cards, winner: t.winner, trump: t.trump, bids: t.bids, won, ...extra };
+  return { type: "trick", title: i18`Runde ${t.round} · Stich ${t.no}`, cards: t.cards, winner: t.winner, trump: t.trump, bids: t.bids, won, ...extra };
 }
 /** Ansage nachspielen: deine Hand, dann die Ansagen der Reihe nach (null = noch nicht angesagt). */
 function rvBidSpec(round, hand, bids, dealer, trump, extra = {}) {
-  return { type: "bid", title: `Runde ${round} · Ansage`, round, hand, bids, dealer, trump, ...extra };
+  return { type: "bid", title: i18`Runde ${round} · Ansage`, round, hand, bids, dealer, trump, ...extra };
 }
 const rvHist = (round) => G.history.find((h) => h.round === round);
 function rvResultOf(round) {
@@ -1937,22 +1942,22 @@ function rvRow({ num = null, tag = null, cls = "", title, sub = "", mid = "", ri
     <div class="rtxt">${tag ? `<span class="tag">${tag}</span>` : ""}<b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</div>
     ${mid}${right}${spec ? rvPlayBtn(spec) : `<span class="rv-play off"></span>`}</div>`;
 }
-const rvVs = (you, ai, isCard) => `<div class="rv-vs"><span>Du</span>${isCard ? rvCard(you, 30) : `<b>${you}</b>`}<span class="ki">🤖 KI</span>${isCard ? rvCard(ai, 30) : `<b>${ai}</b>`}</div>`;
+const rvVs = (you, ai, isCard) => i18`<div class="rv-vs"><span>Du</span>${isCard ? rvCard(you, 30) : `<b>${you}</b>`}<span class="ki">🤖 KI</span>${isCard ? rvCard(ai, 30) : `<b>${ai}</b>`}</div>`;
 
 /** Replay für eine KI-Abweichung (Ansage oder Karte) */
 function rvSpecFromDecision(x) {
   if (x.cat === "play") {
     const pt = coach.points[x.pt];
-    if (pt && pt.kind === "trick" && pt.round === x.round) return rvTrickSpec(pt, { ai: { you: x.you, ai: x.ai }, title: x.ctx });
-    return rvTrickSpec({ round: x.round, no: 0, cards: [...x.trick, { p: 0, c: x.you }], winner: null, trump: x.trump, bids: x.bids, wonAll: x.wonAll }, { ai: { you: x.you, ai: x.ai }, title: x.ctx });
+    if (pt && pt.kind === "trick" && pt.round === x.round) return rvTrickSpec(pt, { ai: { you: x.you, ai: x.ai }, title: i18(x.ctx) });
+    return rvTrickSpec({ round: x.round, no: 0, cards: [...x.trick, { p: 0, c: x.you }], winner: null, trump: x.trump, bids: x.bids, wonAll: x.wonAll }, { ai: { you: x.you, ai: x.ai }, title: i18(x.ctx) });
   }
   if (x.trumpPick) return null;
-  return rvBidSpec(x.round, x.hand, x.bids, x.dealer, x.trump, { you: x.you, ai: x.ai, result: rvResultOf(x.round), title: x.ctx });
+  return rvBidSpec(x.round, x.hand, x.bids, x.dealer, x.trump, { you: x.you, ai: x.ai, result: rvResultOf(x.round), title: i18(x.ctx) });
 }
 
 function showReview(back = null) {
   if (!G || !coach) return;
-  const S = Coach.summary(coach, G);
+  const S = i18.deep(Coach.summary(coach, G));
   const B = S.bids, P = S.plays;
   RV_LIST = [];
   const pctS = (a) => (a ? `${Math.round((100 * a.agree) / a.n)} %` : "–");
@@ -1971,57 +1976,57 @@ function showReview(back = null) {
   const mSpecs = S.moments.map(momentSpec);
   const momentsHTML = S.moments.length ? `<div class="rv-list">${S.moments.map((m, k) => rvRow({
       num: k + 1, cls: `${m.d > 0 ? "up" : "down"}${m.kind === "ai" ? " ai" : ""}`, title: m.title, sub: m.detail,
-      right: `<div class="rv-ch"><small>deine Chance</small><span>${rvPct(m.before[0])}% → <b>${rvPct(m.after[0])}%</b></span></div>`, spec: mSpecs[k],
-    })).join("")}</div>` : `<p class="muted">Keine großen Ausschläge – deine Chancen haben sich eher gleichmäßig entwickelt.</p>`;
+      right: i18`<div class="rv-ch"><small>deine Chance</small><span>${rvPct(m.before[0])}% → <b>${rvPct(m.after[0])}%</b></span></div>`, spec: mSpecs[k],
+    })).join("")}</div>` : i18`<p class="muted">Keine großen Ausschläge – deine Chancen haben sich eher gleichmäßig entwickelt.</p>`;
 
   // Ansagen
   const tpos = Math.max(0, Math.min(100, 50 + B.tendency * 25));
-  const tword = B.tendency > 0.25 ? ["eher zu vorsichtig", "warn"] : B.tendency < -0.25 ? ["eher zu gierig", "warn"] : ["genau richtig", "ok"];
+  const tword = B.tendency > 0.25 ? [i18("eher zu vorsichtig"), "warn"] : B.tendency < -0.25 ? [i18("eher zu gierig"), "warn"] : [i18("genau richtig"), "ok"];
   const roundRows = B.highlights.map((r) => rvRow({
-    tag: r.kind === "best" ? "Volltreffer" : "Daneben", cls: r.kind === "best" ? "up" : "down", title: `Runde ${r.round}`,
-    sub: `${r.bid} angesagt, ${r.won} gemacht`, right: `<span class="rv-pts ${r.delta >= 0 ? "up" : "down"}">${r.delta > 0 ? "+" : ""}${r.delta}</span>`,
+    tag: r.kind === "best" ? i18("Volltreffer") : i18("Daneben"), cls: r.kind === "best" ? "up" : "down", title: i18`Runde ${r.round}`,
+    sub: i18`${r.bid} angesagt, ${r.won} gemacht`, right: `<span class="rv-pts ${r.delta >= 0 ? "up" : "down"}">${r.delta > 0 ? "+" : ""}${r.delta}</span>`,
     spec: r.hand ? rvBidSpec(r.round, r.hand, r.bids, rvHist(r.round).dealer, r.trump, { result: { bid: r.bid, won: r.won, delta: r.delta }, you: r.bid }) : null,
   })).join("");
   const aiRows = (xs) => (xs.length ? `<div class="rv-list">${xs.map((x) => rvRow({
-      title: x.ctx, mid: rvVs(x.trumpPick ? W.SUITS[x.you].color : x.you, x.trumpPick ? W.SUITS[x.ai].color : x.ai, x.cat === "play"), spec: rvSpecFromDecision(x),
-    })).join("")}</div>` : `<p class="muted">Hier hätte die KI nirgends deutlich anders entschieden.</p>`);
+      title: i18(x.ctx), mid: rvVs(x.trumpPick ? sColor(x.you) : x.you, x.trumpPick ? sColor(x.ai) : x.ai, x.cat === "play"), spec: rvSpecFromDecision(x),
+    })).join("")}</div>` : i18`<p class="muted">Hier hätte die KI nirgends deutlich anders entschieden.</p>`);
   // Jede Runde ein Balken: Mitte = Ansage der KI, Balken = deine Ansage (links weniger, rechts mehr), ◆ = gemacht
   const bidRecs = coach.decisions.filter((x) => x.cat === "bid" && !x.trumpPick);
   const madeOf = (r) => { const h = rvHist(r); return h ? h.won[0] : null; };
   const span = Math.max(2, ...bidRecs.map((x) => Math.abs(x.you - x.ai)), ...bidRecs.map((x) => (madeOf(x.round) === null ? 0 : Math.abs(madeOf(x.round) - x.ai))));
   const bpos = (v, ai) => 50 + ((v - ai) / span) * 44;
   const ticks = Array.from({ length: 2 * span + 1 }, (_, i) => `<i class="tk" style="left:${50 + ((i - span) / span) * 44}%"></i>`).join("");
-  const bidBars = bidRecs.length ? `<div class="rv-blg"><span><i class="c"></i>Ansage der KI</span><span><i class="f"></i>deine Ansage</span><span><i class="w"></i>gemacht</span><span class="dim">antippen = deine Karten</span></div>
+  const bidBars = bidRecs.length ? i18`<div class="rv-blg"><span><i class="c"></i>Ansage der KI</span><span><i class="f"></i>deine Ansage</span><span><i class="w"></i>gemacht</span><span class="dim">antippen = deine Karten</span></div>
     <div class="rv-bars">${bidRecs.map((x) => {
       const made = madeOf(x.round), res = rvResultOf(x.round), d = x.you - x.ai;
       const a = bpos(Math.min(x.you, x.ai), x.ai), b = bpos(Math.max(x.you, x.ai), x.ai);
-      return `<div class="rv-br${d ? " diff" : ""}">
+      return i18`<div class="rv-br${d ? " diff" : ""}">
         <button class="brh" type="button"><span class="rn">R${x.round}</span>
           <span class="btrack">${ticks}${d ? `<i class="bfill ${d > 0 ? "more" : "less"}" style="left:${a}%;width:${b - a}%"></i>` : ""}<i class="bc"></i>
             <i class="bme${d ? "" : " same"}" style="left:${bpos(x.you, x.ai)}%"></i>${made !== null ? `<i class="bwon" style="left:${bpos(made, x.ai)}%"></i>` : ""}</span>
           <span class="bt">Du <b>${x.you}</b> · KI <b>${x.ai}</b></span>${res ? `<span class="rv-pts ${res.delta >= 0 ? "up" : "down"}">${res.delta > 0 ? "+" : ""}${res.delta}</span>` : `<span class="rv-pts"></span>`}</button>
         <div class="bdet" hidden><div class="bhand">${x.hand.map((c) => rvCard(c, 38)).join("")}</div>
-          <div class="binfo">Trumpf ${rvTrumpChip(x.trump)} · ${made !== null ? `gemacht: <b>${made}</b>` : ""}${rvPlayBtn(rvSpecFromDecision(x))}</div></div></div>`;
-    }).join("")}</div>` : `<p class="muted">Keine Ansagen aufgezeichnet.</p>`;
-  const tabB = `
-    <div class="rv-tiles">${rvTile(`${B.hit}/${B.rounds}`, "getroffen", B.hit * 2 >= B.rounds ? "good" : "")}${rvTile(B.high, "zu viel angesagt", B.high ? "bad" : "")}
-      ${rvTile(B.low, "zu wenig angesagt", B.low ? "bad" : "")}${rvTile((B.points > 0 ? "+" : "") + B.points, "Punkte", B.points >= 0 ? "good" : "bad")}</div>
+          <div class="binfo">Trumpf ${rvTrumpChip(x.trump)} · ${made !== null ? i18`gemacht: <b>${made}</b>` : ""}${rvPlayBtn(rvSpecFromDecision(x))}</div></div></div>`;
+    }).join("")}</div>` : i18`<p class="muted">Keine Ansagen aufgezeichnet.</p>`;
+  const tabB = i18`
+    <div class="rv-tiles">${rvTile(`${B.hit}/${B.rounds}`, i18("getroffen"), B.hit * 2 >= B.rounds ? "good" : "")}${rvTile(B.high, i18("zu viel angesagt"), B.high ? "bad" : "")}
+      ${rvTile(B.low, i18("zu wenig angesagt"), B.low ? "bad" : "")}${rvTile((B.points > 0 ? "+" : "") + B.points, i18("Punkte"), B.points >= 0 ? "good" : "bad")}</div>
     <div class="rv-scale"><div class="st"><b>Deine Ansagen</b><span class="${tword[1]}">${tword[0]}</span></div>
       <div class="sbar"><i class="mid"></i><span class="mk" data-l="${tpos.toFixed(1)}"></span></div>
       <div class="sl"><span>zu gierig</span><span>passend</span><span>zu vorsichtig</span></div>
-      <div class="snote">Im Schnitt ${Math.abs(B.tendency).toFixed(1)} Stiche ${B.tendency >= 0 ? "mehr" : "weniger"} gemacht als angesagt</div></div>
-    <h4>Beste und schlechteste Runden</h4>${roundRows ? `<div class="rv-list">${roundRows}</div>` : `<p class="muted">Keine besonders auffälligen Runden.</p>`}
-    <h4>Deine Ansagen neben der KI</h4>${rvMeter("Wie die KI", B.agree)}${bidBars}`;
-  const tabP = `
-    <div class="rv-tiles">${rvTile(`${P.won}/${P.total}`, "Stiche geholt")}${rvTile(P.z, "Zauberer gespielt")}${rvTile(P.n, "Narren gespielt")}
-      ${rvTile(P.trumpWins, "mit Trumpf gestochen")}${rvTile(P.over, "Stiche zu viel", P.over ? "bad" : "good")}</div>
-    <h4>Hier hätte die KI anders gespielt</h4>${rvMeter("Wie die KI", P.agree)}${aiRows(P.notable)}`;
+      <div class="snote">Im Schnitt ${Math.abs(B.tendency).toFixed(1)} Stiche ${B.tendency >= 0 ? i18("mehr") : i18("weniger")} gemacht als angesagt</div></div>
+    <h4>Beste und schlechteste Runden</h4>${roundRows ? `<div class="rv-list">${roundRows}</div>` : i18`<p class="muted">Keine besonders auffälligen Runden.</p>`}
+    <h4>Deine Ansagen neben der KI</h4>${rvMeter(i18("Wie die KI"), B.agree)}${bidBars}`;
+  const tabP = i18`
+    <div class="rv-tiles">${rvTile(`${P.won}/${P.total}`, i18("Stiche geholt"))}${rvTile(P.z, i18("Zauberer gespielt"))}${rvTile(P.n, i18("Narren gespielt"))}
+      ${rvTile(P.trumpWins, i18("mit Trumpf gestochen"))}${rvTile(P.over, i18("Stiche zu viel"), P.over ? "bad" : "good")}</div>
+    <h4>Hier hätte die KI anders gespielt</h4>${rvMeter(i18("Wie die KI"), P.agree)}${aiRows(P.notable)}`;
 
-  overlay(`<h2>${S.won ? "🏆 " : ""}Deine Partie im Rückblick</h2>
-    ${S.agree ? `<div class="rv-head">${rvRing(S.agree.agree / S.agree.n, pctS(S.agree))}
-      <div><b>Du hast in ${pctS(S.agree)} der Fälle so entschieden wie die KI.</b>${rvMeter("Ansagen", B.agree)}${rvMeter("Ausspielen", P.agree)}</div></div>` : ""}
+  overlay(i18`<h2>${S.won ? "🏆 " : ""}Deine Partie im Rückblick</h2>
+    ${S.agree ? i18`<div class="rv-head">${rvRing(S.agree.agree / S.agree.n, pctS(S.agree))}
+      <div><b>Du hast in ${pctS(S.agree)} der Fälle so entschieden wie die KI.</b>${rvMeter(i18("Ansagen"), B.agree)}${rvMeter(i18("Ausspielen"), P.agree)}</div></div>` : ""}
     <h3>Siegchance</h3>
-    <div class="rv-legend">${S.names.map((nm, q) => `<span class="${q === 0 ? "me" : ""}"><i style="background:${SEAT_COLORS[q]}"></i>${q === 0 ? "Du" : nm}</span>`).join("")}<span class="hint">Fahr über die Kurve · Nummer = Replay</span></div>
+    <div class="rv-legend">${S.names.map((nm, q) => `<span class="${q === 0 ? "me" : ""}"><i style="background:${SEAT_COLORS[q]}"></i>${q === 0 ? i18("Du") : nm}</span>`).join("")}<span class="hint">Fahr über die Kurve · Nummer = Replay</span></div>
     ${rvChart(S)}<div class="rv-cap" id="rv-cap">&nbsp;</div>
     <h4>Deine Schlüsselmomente</h4>${momentsHTML}
     <div class="rv-tabs"><button data-tab="b" class="on">🎯 Ansagen</button><button data-tab="p">🃏 Stiche</button></div>
@@ -2056,7 +2061,7 @@ function showReview(back = null) {
     const cr = svg.querySelector(".cross"), dot = svg.querySelector(".dot");
     cr.setAttribute("x1", px); cr.setAttribute("x2", px); cr.style.display = "";
     dot.setAttribute("x", px - 4); dot.setAttribute("y", py - 4); dot.style.display = "";
-    const all = S.names.map((nm, q) => [q === 0 ? "Du" : nm, S.others[q][i], q]).sort((a, b) => b[1] - a[1])
+    const all = S.names.map((nm, q) => [q === 0 ? i18("Du") : nm, S.others[q][i], q]).sort((a, b) => b[1] - a[1])
       .map(([nm, v, q]) => `<span class="${q === 0 ? "me" : ""}" style="color:${SEAT_COLORS[q]}">${nm} ${rvPct(v)}%</span>`).join(" · ");
     cap.innerHTML = `<div>${all}</div><div class="muted">${S.labels[i]}</div>`;
   };
@@ -2074,18 +2079,18 @@ function showReplay(spec) {
   const bidTxt = (p) => (spec.bids && spec.bids[p] !== null && spec.bids[p] !== undefined ? spec.bids[p] : "…");
   const seats = [...Array(n).keys()].map((p) => {
     const [x, y] = seatXY(p);
-    const info = spec.type === "trick" ? `Ansage ${bidTxt(p)} · <b class="w">${spec.won ? spec.won[p] : 0}</b> Stiche` : `<span class="bb">Ansage <b>?</b></span>`;
+    const info = spec.type === "trick" ? i18`Ansage ${bidTxt(p)} · <b class="w">${spec.won ? spec.won[p] : 0}</b> Stiche` : i18`<span class="bb">Ansage <b>?</b></span>`;
     return `<div class="rp-seat${p === 0 ? " me" : ""}" data-p="${p}" style="left:${x}px;top:${y}px;--c:${SEAT_COLORS[p]}">${avatarHTML(p)}<span class="nm">${rvName(p)}</span><span class="info">${info}</span></div>`;
   }).join("");
   let center = "";
   if (spec.type === "trick") {
     center = spec.cards.map((t, i) => { const [x, y] = seatXY(t.p); return `<div class="rp-card" data-i="${i}" data-p="${t.p}" style="left:${x}px;top:${y}px">${rvCard(t.c, 54)}</div>`; }).join("");
-    if (spec.ai) { const [x, y] = slotXY(0); center += `<div class="rp-card ghost" style="left:${x + 112}px;top:${y + 38}px">${rvCard(spec.ai.ai, 54)}<span class="lbl">🤖 KI</span></div>`; }
+    if (spec.ai) { const [x, y] = slotXY(0); center += i18`<div class="rp-card ghost" style="left:${x + 112}px;top:${y + 38}px">${rvCard(spec.ai.ai, 54)}<span class="lbl">🤖 KI</span></div>`; }
   } else {
     center = `<div class="rp-hand">${spec.hand.map((c) => rvCard(c, 44)).join("")}</div>`;
   }
-  const bars = spec.before && spec.after ? `<div class="rp-bars"><div class="rp-h">Siegchancen</div>${G.names.map((_, q) => rvChance(rvName(q), SEAT_COLORS[q], spec.before[q], spec.after[q], q === 0)).join("")}</div>` : "";
-  const o = el("div", "rp-ov", `<div class="panel rp">
+  const bars = spec.before && spec.after ? i18`<div class="rp-bars"><div class="rp-h">Siegchancen</div>${G.names.map((_, q) => rvChance(rvName(q), SEAT_COLORS[q], spec.before[q], spec.after[q], q === 0)).join("")}</div>` : "";
+  const o = el("div", "rp-ov", i18`<div class="panel rp">
     <h2>${spec.title}</h2>
     <div class="rp-stage" style="width:${SW}px;height:${SH}px"><div class="rp-trump">Trumpf ${rvTrumpChip(spec.trump)}</div>${seats}${center}</div>
     <div class="rp-cap">&nbsp;</div><div class="rp-res"></div>${bars}
@@ -2113,17 +2118,17 @@ function showReplay(spec) {
         const [x, y] = slotXY(c.p);
         Object.assign(cards[i].style, { left: `${x}px`, top: `${y}px` });
         cards[i].classList.add("in");
-        say(`<b>${rvName(c.p)}</b> ${c.p === 0 ? "spielst" : "spielt"} ${W.cardName(c.c)}`);
+        say(`<b>${rvName(c.p)}</b> ${c.p === 0 ? i18("spielst") : i18("spielt")} ${cName(c.c)}`);
       });
       t += 900;
       if (spec.ai && c.p === 0) {
-        at(t, () => { o.querySelector(".rp-card.ghost").classList.add("in"); say(`Du spielst <b>${W.cardName(spec.ai.you)}</b> – die KI hätte <b>${W.cardName(spec.ai.ai)}</b> gespielt`); });
+        at(t, () => { o.querySelector(".rp-card.ghost").classList.add("in"); say(i18`Du spielst <b>${cName(spec.ai.you)}</b> – die KI hätte <b>${cName(spec.ai.ai)}</b> gespielt`); });
         t += 1800;
       }
     });
     if (spec.winner !== null && spec.winner !== undefined) {
       const wi = spec.cards.findIndex((c) => c.p === spec.winner);
-      at(t, () => { cards[wi].classList.add("win"); say(`<b>${rvName(spec.winner)}</b> ${spec.winner === 0 ? "holst" : "holt"} den Stich mit ${W.cardName(spec.cards[wi].c)}`); });
+      at(t, () => { cards[wi].classList.add("win"); say(i18`<b>${rvName(spec.winner)}</b> ${spec.winner === 0 ? i18("holst") : i18("holt")} den Stich mit ${cName(spec.cards[wi].c)}`); });
       t += 1100;
       at(t, () => {
         const [x, y] = seatXY(spec.winner);
@@ -2136,30 +2141,30 @@ function showReplay(spec) {
     }
   } else {
     const order = [...Array(n).keys()].map((i) => (spec.dealer + 1 + i) % n);
-    at(t, () => say(`Deine Karten in Runde ${spec.round}`));
+    at(t, () => say(i18`Deine Karten in Runde ${spec.round}`));
     t += 1300;
     order.forEach((p) => {
       const b = spec.bids ? spec.bids[p] : null;
       if (b === null || b === undefined) return;
       at(t, () => {
         const bb = o.querySelector(`.rp-seat[data-p="${p}"] .bb`);
-        bb.innerHTML = `Ansage <b>${b}</b>`; bb.classList.add("pop");
-        say(p === 0 && spec.ai !== undefined && spec.ai !== null ? `Du sagst <b>${b}</b> an – die KI hätte <b>${spec.ai}</b> angesagt` : `<b>${rvName(p)}</b> ${p === 0 ? "sagst" : "sagt"} ${b} an`);
+        bb.innerHTML = i18`Ansage <b>${b}</b>`; bb.classList.add("pop");
+        say(p === 0 && spec.ai !== undefined && spec.ai !== null ? i18`Du sagst <b>${b}</b> an – die KI hätte <b>${spec.ai}</b> angesagt` : i18`<b>${rvName(p)}</b> ${p === 0 ? i18("sagst") : i18("sagt")} ${b} an`);
       });
       t += p === 0 && spec.ai !== undefined && spec.ai !== null ? 1900 : 800;
     });
     if (spec.bids && spec.bids[0] === null && spec.you !== undefined) {   // KI-Hinweis: deine Ansage kam als nächstes
       at(t, () => {
         const bb = o.querySelector(`.rp-seat[data-p="0"] .bb`);
-        bb.innerHTML = `Ansage <b>${spec.you}</b>`; bb.classList.add("pop");
-        say(spec.ai !== undefined && spec.ai !== null ? `Du sagst <b>${spec.you}</b> an – die KI hätte <b>${spec.ai}</b> angesagt` : `Du sagst ${spec.you} an`);
+        bb.innerHTML = i18`Ansage <b>${spec.you}</b>`; bb.classList.add("pop");
+        say(spec.ai !== undefined && spec.ai !== null ? i18`Du sagst <b>${spec.you}</b> an – die KI hätte <b>${spec.ai}</b> angesagt` : i18`Du sagst ${spec.you} an`);
       });
       t += 1900;
     }
   }
   if (spec.result) {
     const r = spec.result;
-    at(t, () => { res.innerHTML = `Am Ende der Runde: <b>${r.bid}</b> angesagt, <b>${r.won}</b> gemacht <span class="rv-pts ${r.delta >= 0 ? "up" : "down"}">${r.delta > 0 ? "+" : ""}${r.delta}</span>`; res.classList.add("on"); });
+    at(t, () => { res.innerHTML = i18`Am Ende der Runde: <b>${r.bid}</b> angesagt, <b>${r.won}</b> gemacht <span class="rv-pts ${r.delta >= 0 ? "up" : "down"}">${r.delta > 0 ? "+" : ""}${r.delta}</span>`; res.classList.add("on"); });
     t += 500;
   }
   at(t + 200, () => { const bb = o.querySelector(".rp-bars"); if (bb) { bb.classList.add("on"); bb.querySelectorAll(".cbar i.new").forEach((x) => { x.style.width = `${x.dataset.w}%`; }); } });
@@ -2187,7 +2192,7 @@ function confetti() {
   })();
 }
 
-const RULES_HTML = `
+const RULES_HTML = i18.pick(`
   <button class="round small close" id="rules-close" style="float:right">✕</button>
   <h2>📖 Regeln</h2>
   <p>Ziel: In jeder Runde <b>genau</b> vorhersagen, wie viele Stiche man macht. Wer am Ende die meisten Punkte hat, gewinnt.</p>
@@ -2219,7 +2224,59 @@ const RULES_HTML = `
   <h3>Hausregel (nicht offiziell)</h3>
   <ul><li><b>Nach Zauberer frei:</b> Sobald ein Zauberer im Stich liegt – auch wenn er nicht als erste Karte kam –, muss niemand mehr bedienen.
   Offiziell gilt das nur, wenn der Stich mit einem Zauberer eröffnet wird; sonst bleibt die ausgespielte Farbe bestehen.</li></ul>
-  <p class="src">Nach der offiziellen Spielanleitung von AMIGO (Wizard von Ken Fisher). Inoffizielles Fan-Projekt, nicht verbunden mit AMIGO.</p>`;
+  <p class="src">Nach der offiziellen Spielanleitung von AMIGO (Wizard von Ken Fisher). Inoffizielles Fan-Projekt, nicht verbunden mit AMIGO.</p>`, `
+  <button class="round small close" id="rules-close" style="float:right">✕</button>
+  <h2>📖 Rules</h2>
+  <p>Goal: in every round, predict <b>exactly</b> how many tricks you will take. Whoever has the most points at the end wins.</p>
+  <h3>Cards</h3>
+  <ul><li>60 cards: four suits – Humans (blue), Elves (green), Dwarves (red), Giants (yellow) – with values 1 to 13.</li>
+  <li>4 <b>Wizards</b>: always higher than any 13, they win every trick (the first Wizard played wins).</li>
+  <li>4 <b>Jesters</b>: lower than any 1, they lose every trick – unless the trick contains only Jesters, then the first one wins.</li></ul>
+  <h3>How a round works</h3>
+  <ul><li>In round 1 everyone gets 1 card, in round 2 two cards, and so on, until all 60 cards are dealt: 3 players 20 rounds, 4 players 15, 5 players 12, 6 players 10. The dealer changes clockwise.</li>
+  <li><b>Trump:</b> The top card of the remaining deck is revealed; its suit is trump. A Jester means no trump. A Wizard means the dealer looks at their cards and chooses the trump suit. There is no trump in the last round.</li>
+  <li><b>Prediction:</b> Starting to the left of the dealer, everyone says in turn how many tricks they will take (0 up to the number of cards).</li>
+  <li><b>Tricks:</b> The player to the dealer's left leads. You must follow the suit that was led; if you can't, play trump or discard. Wizards and Jesters may <b>always</b> be played, even if you could follow suit. Whoever wins the trick leads the next one.</li>
+  <li>The trick is won by the first Wizard, otherwise the highest trump, otherwise the highest card of the suit led.</li>
+  <li>If a <b>Wizard</b> is led, everyone may play any card. If a <b>Jester</b> is led, the next suit card decides which suit must be followed (if a Wizard comes next, anything goes).</li></ul>
+  <h3>Points</h3>
+  <ul><li>Correct prediction: <b>20 points + 10 per trick</b> (bid 0 and took 0 = 20).</li>
+  <li>Wrong: <b>−10 points per trick</b> of difference, no matter whether too many or too few.</li>
+  <li>Tie at the end: the victory is shared.</li></ul>
+  <h3>Variants (from the official rules)</h3>
+  <ul><li><b>Plus/minus one:</b> The sum of all bids must not equal the number of tricks – the last player may not bid the number that would fit.</li>
+  <li><b>Clairvoyance:</b> In the first round everyone sees only the others' cards, not their own.</li>
+  <li><b>Hidden bid:</b> Everyone first writes down their prediction in secret, then all are revealed at once – nobody is influenced by the others.</li>
+  <li><b>Secret prediction:</b> The predictions are only revealed after the last trick of the round.</li></ul>
+  <h3>House rule (not official)</h3>
+  <ul><li><b>Free after Wizard:</b> As soon as there is a Wizard in the trick – even if it wasn't the first card – nobody has to follow suit any more. Officially this only applies when the trick is opened with a Wizard; otherwise the suit led stays in force.</li></ul>
+  <p class="src">Based on the official AMIGO rules (Wizard by Ken Fisher). Unofficial fan project, not affiliated with AMIGO.</p>`, `
+  <button class="round small close" id="rules-close" style="float:right">✕</button>
+  <h2>📖 Reglas</h2>
+  <p>Objetivo: predecir en cada ronda <b>exactamente</b> cuántas bazas harás. Gana quien tenga más puntos al final.</p>
+  <h3>Cartas</h3>
+  <ul><li>60 cartas: cuatro colores – Humanos (azul), Elfos (verde), Enanos (rojo), Gigantes (amarillo) – con valores del 1 al 13.</li>
+  <li>4 <b>Magos</b>: siempre por encima de cualquier 13, ganan todas las bazas (gana el primer Mago jugado).</li>
+  <li>4 <b>Bufones</b>: por debajo de cualquier 1, pierden todas las bazas, salvo que en la baza solo haya Bufones: entonces gana el primero.</li></ul>
+  <h3>Cómo va una ronda</h3>
+  <ul><li>En la ronda 1 cada jugador recibe 1 carta, en la ronda 2 dos, etc., hasta repartir las 60 cartas: 3 jugadores 20 rondas, 4 jugadores 15, 5 jugadores 12, 6 jugadores 10. El turno de repartir pasa en el sentido del reloj.</li>
+  <li><b>Triunfo:</b> Se destapa la primera carta del mazo restante; su color es triunfo. Un Bufón significa: sin triunfo. Un Mago significa: quien reparte mira sus cartas y elige el color de triunfo. En la última ronda no hay triunfo.</li>
+  <li><b>Predicción:</b> Empezando por la izquierda de quien reparte, cada uno dice por turno cuántas bazas hará (de 0 al número de cartas).</li>
+  <li><b>Bazas:</b> Sale quien está a la izquierda de quien reparte. Hay que seguir el color de salida; si no puedes, juegas triunfo o te descartas. Magos y Bufones se pueden jugar <b>siempre</b>, aunque pudieras seguir el color. Quien gana la baza sale en la siguiente.</li>
+  <li>Gana la baza el primer Mago; si no hay, el triunfo más alto; si no, la carta más alta del color de salida.</li>
+  <li>Si se sale con un <b>Mago</b>, todos pueden jugar cualquier carta. Si se sale con un <b>Bufón</b>, la siguiente carta de color decide el color que hay que seguir (si sigue un Mago, todo vale).</li></ul>
+  <h3>Puntos</h3>
+  <ul><li>Predicción acertada: <b>20 puntos + 10 por baza</b> (apostar 0 y hacer 0 = 20).</li>
+  <li>Fallo: <b>−10 puntos por baza</b> de diferencia, tanto de más como de menos.</li>
+  <li>Empate al final: se comparte la victoria.</li></ul>
+  <h3>Variantes (de las reglas oficiales)</h3>
+  <ul><li><b>Más/menos uno:</b> La suma de las apuestas no puede coincidir con el número de bazas: el último no puede decir el número que cuadraría.</li>
+  <li><b>Clarividencia:</b> En la primera ronda cada uno ve solo las cartas de los demás, no la suya.</li>
+  <li><b>Apuesta oculta:</b> Todos anotan primero su predicción en secreto y luego se destapan a la vez, para que nadie influya en los demás.</li>
+  <li><b>Predicción secreta:</b> Las predicciones se revelan después de la última baza de la ronda.</li></ul>
+  <h3>Regla de la casa (no oficial)</h3>
+  <ul><li><b>Libre tras un Mago:</b> En cuanto hay un Mago en la baza, aunque no fuera la primera carta, nadie tiene que seguir el color. Oficialmente solo vale si se sale con un Mago; si no, sigue mandando el color de salida.</li></ul>
+  <p class="src">Según las reglas oficiales de AMIGO (Wizard, de Ken Fisher). Proyecto de fans no oficial, sin relación con AMIGO.</p>`);
 
 function showRules() {
   const o = overlay(RULES_HTML, "rules");
@@ -2231,6 +2288,8 @@ if (store.get("wz-defaults2", "0") !== "1") {
   ["wz-pm1", "wz-hell", "wz-zfrei"].forEach((k) => store.set(k, "1"));
   store.set("wz-defaults2", "1");
 }
+let LANG_SWITCH = false;
+try { LANG_SWITCH = sessionStorage.getItem("sprachwechsel") === "1" && sessionStorage.getItem("wz-imspiel") === "1"; sessionStorage.removeItem("sprachwechsel"); } catch (e) { /* egal */ }
 let startOpts = {
   n: +store.get("wz-n", 4),
   level: ({ profi: "schwer" })[store.get("wz-level", "mittel")] || store.get("wz-level", "mittel"),
@@ -2242,19 +2301,22 @@ let startOpts = {
   name: store.get("wz-name", "Du"),
 };
 
+const inGame = (on) => { try { sessionStorage.setItem("wz-imspiel", on ? "1" : "0"); } catch (e) { /* egal */ } };
 function showStart() {
   clearTimeout(botTimer);
   let saved = null;
+  inGame(false);
   try { saved = JSON.parse(store.get("wz-save", "null")); } catch (e) { saved = null; }
   const canResume = saved && saved.G && saved.G.phase !== "gameOver";
   const preview = `<div class="logo-cards">${cardHTML(5)}${cardHTML(55)}${cardHTML(59)}</div>`;
-  overlay(`${preview}
+  overlay(i18`${preview}
     <canvas class="logo" id="logo" aria-label="Wizard"></canvas>
     <p class="sub">Das Stich-Vorhersage-Spiel · offizielle Regeln</p>
-    ${canResume ? `<button class="bigbtn alt" id="resume">▶ Weiterspielen (Runde ${saved.G.round} von ${saved.G.rounds})</button>` : ""}
+    <div class="st-lang">${i18.seg()}</div>
+    ${canResume ? i18`<button class="bigbtn alt" id="resume">▶ Weiterspielen (Runde ${saved.G.round} von ${saved.G.rounds})</button>` : ""}
     <button class="st-more" id="st-more">⚙ Einstellungen <span>▾</span></button>
     <div class="st-setup">
-    <label>Dein Name <input type="text" id="in-name" value="${startOpts.name.replace(/"/g, "")}" maxlength="14"></label>
+    <label>Dein Name <input type="text" id="in-name" value="${shownName(startOpts.name).replace(/"/g, "")}" maxlength="14"></label>
     <label>Spieler
       <div class="seg" id="in-n">${[3, 4, 5, 6].map((n) => `<button data-n="${n}" class="${startOpts.n === n ? "on" : ""}">${n}</button>`).join("")}</div>
     </label>
@@ -2285,7 +2347,7 @@ function showStart() {
   document.querySelector(".panel.start").classList.add("sv-b");
   const vCount = () => {
     const n = ["#in-pm1", "#in-verd", "#in-geh", "#in-hell", "#in-zfrei"].filter((id) => $(id).checked).length;
-    $("#v-count").textContent = n ? `· ${n} aktiv` : "";
+    $("#v-count").textContent = n ? i18`· ${n} aktiv` : "";
   };
   document.querySelectorAll(".chk input").forEach((i) => i.addEventListener("change", () => setTimeout(vCount)));
   vCount();
@@ -2310,7 +2372,8 @@ function showStart() {
     upd();
   }));
   $("#btn-start").onclick = () => {
-    startOpts.name = ($("#in-name").value || "Du").trim().slice(0, 14) || "Du";
+    startOpts.name = $("#in-name").value.trim().slice(0, 14) || "Du";
+    if (/^(du|you|tú|tu)$/i.test(startOpts.name)) startOpts.name = "Du";
     startOpts.pm1 = $("#in-pm1").checked;
     startOpts.hellsehen = $("#in-hell").checked;
     startOpts.verdeckt = $("#in-verd").checked;
@@ -2324,6 +2387,8 @@ function showStart() {
   };
   const rs = $("#resume");
   if (rs) rs.onclick = () => Portal.open(() => resume(saved), () => { closeOverlay(); BG.tint(null, true); });
+  // Sprache mitten in der Partie gewechselt: nach dem Neuladen gleich weiterspielen
+  if (rs && LANG_SWITCH) { LANG_SWITCH = false; resume(saved); }
 }
 
 /** Start-Panel ohne Scrollen: zur Not verkleinern, bis es ins Fenster passt */
@@ -2345,6 +2410,7 @@ function startGame() {
   cfg = { name: startOpts.name, n: startOpts.n, level: startOpts.level, opts: { pm1: startOpts.pm1, hellsehen: startOpts.hellsehen, verdeckt: startOpts.verdeckt, geheim: startOpts.geheim, zfrei: startOpts.zfrei } };
   const names = [cfg.name, ...OPP_NAMES.slice(0, cfg.n - 1)];
   G = W.newGame({ names, opts: cfg.opts });
+  inGame(true);
   coach = Coach.fresh(G);
   try { Coach.after(coach, G, { kind: "start" }); } catch (e) { /* ohne KI-Netz */ }
   bubbles = {}; tip = null; showResults.done = false;
@@ -2356,16 +2422,17 @@ function startGame() {
   render();
   dealSoon();
   dealAnim = false;
-  banner("Runde 1", `${nameOf(G.dealer)} ${isMe(G.dealer) ? "gibst" : "gibt"} – ${G.rounds} Runden insgesamt`, false, 1.8);
-  if (G.trumpCard !== null && W.isZ(G.trumpCard)) toast(`Zauberer aufgedeckt – ${isMe(G.dealer) ? "du bestimmst" : `${G.names[G.dealer]} bestimmt`} den Trumpf.`);
+  banner(i18("Runde 1"), i18`${nameOf(G.dealer)} ${isMe(G.dealer) ? i18("gibst") : i18("gibt")} – ${G.rounds} Runden insgesamt`, false, 1.8);
+  if (G.trumpCard !== null && W.isZ(G.trumpCard)) toast(i18`Zauberer aufgedeckt – ${isMe(G.dealer) ? i18("du bestimmst") : i18`${pName(G.dealer)} bestimmt`} den Trumpf.`);
   schedule();
-  const o = cfg.opts, extra = [o.pm1 && "Plus/minus Eins", o.hellsehen && "Hellsehen", o.verdeckt && "Verdeckter Tipp", o.geheim && "Geheime Vorhersage", o.zfrei && "Nach Zauberer frei"].filter(Boolean);
+  const o = cfg.opts, extra = [o.pm1 && i18("Plus/minus Eins"), o.hellsehen && i18("Hellsehen"), o.verdeckt && i18("Verdeckter Tipp"), o.geheim && i18("Geheime Vorhersage"), o.zfrei && i18("Nach Zauberer frei")].filter(Boolean);
   track("Wizard", "Start", `${cfg.n} Spieler`, LV_TRACK[cfg.level] || cfg.level);
   track("Wizard", "Regeln", extra.length ? extra.join(" + ") : "Standard");
 }
 
 function resume(saved) {
   G = saved.G;
+  inGame(true);
   cfg = saved.cfg;
   try { coach = JSON.parse(store.get("wz-coach", "null")); } catch (e) { coach = null; }
   bubbles = {}; tip = null; showResults.done = G.phase === "gameOver";
@@ -2377,6 +2444,7 @@ function resume(saved) {
 
 // ------------------------------------------------------------------ Menü
 function bindMenu() {
+  $("#m-lang").innerHTML = i18.seg("m-langseg");
   const menu = $("#menu");
   $("#menu-toggle").onclick = (e) => { e.stopPropagation(); menu.classList.toggle("open"); };
   document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.classList.remove("open"); });
@@ -2385,8 +2453,8 @@ function bindMenu() {
   segs.forEach((b) => (b.onclick = () => { speed = +b.dataset.s; store.set("wz-speed", speed); updSpeed(); }));
   updSpeed();
   const updSound = () => {
-    $("#m-sound").textContent = Snd.on ? "🔊 Effekte an" : "🔇 Effekte aus";
-    $("#m-music").textContent = Music.on ? "🎵 Musik an" : "🎵 Musik aus";
+    $("#m-sound").textContent = Snd.on ? i18("🔊 Effekte an") : i18("🔇 Effekte aus");
+    $("#m-music").textContent = Music.on ? i18("🎵 Musik an") : i18("🎵 Musik aus");
     document.querySelectorAll("#m-mvol button").forEach((b) => b.classList.toggle("on", b.dataset.v === musicVol));
   };
   $("#m-sound").onclick = () => { Snd.on = !Snd.on; store.set("wz-sound", Snd.on ? "1" : "0"); updSound(); };
@@ -2402,7 +2470,7 @@ function bindMenu() {
   $("#m-rules").onclick = () => { menu.classList.remove("open"); showRules(); };
   $("#m-log").onclick = () => { menu.classList.remove("open"); $("#log").classList.add("open"); renderLog(); };
   $("#log-close").onclick = () => $("#log").classList.remove("open");
-  $("#m-new").onclick = () => { menu.classList.remove("open"); if (!G || G.phase === "gameOver" || confirm("Laufendes Spiel abbrechen und neu starten?")) showStart(); };
+  $("#m-new").onclick = () => { menu.classList.remove("open"); if (!G || G.phase === "gameOver" || confirm(i18("Laufendes Spiel abbrechen und neu starten?"))) showStart(); };
   document.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT") return;
     if (e.key === "Escape") {
@@ -2466,7 +2534,7 @@ function startScene(find) {
   const names = [cfg.name, ...OPP_NAMES.slice(0, n - 1)];
   let g = null;
   for (let i = 0; i < 20000 && !g; i++) g = find(names, cfg.opts);
-  if (!g) { toast("Szene ließ sich nicht erzeugen – nochmal versuchen."); return; }
+  if (!g) { toast(i18("Szene ließ sich nicht erzeugen – nochmal versuchen.")); return; }
   G = g;
   coach = null;   // Test-Szene: kein Rückblick
   bubbles = {}; showResults.done = false;
@@ -2538,7 +2606,7 @@ document.querySelectorAll("#m-pix button").forEach((b) => (b.onclick = () => {
 updPix();
 PixelArt.build(pixSize).then(() => { if (G) render(); else if (document.querySelector(".panel.start")) showStart(); });
 let crtOn = store.get("wz-crt", "1") === "1";
-const updCrt = () => { document.body.classList.toggle("no-crt", !crtOn); $("#m-crt").textContent = crtOn ? "📺 Röhren-Effekt an" : "📺 Röhren-Effekt aus"; };
+const updCrt = () => { document.body.classList.toggle("no-crt", !crtOn); $("#m-crt").textContent = crtOn ? i18("📺 Röhren-Effekt an") : i18("📺 Röhren-Effekt aus"); };
 $("#m-crt").onclick = () => { crtOn = !crtOn; store.set("wz-crt", crtOn ? "1" : "0"); updCrt(); };
 updCrt();
 

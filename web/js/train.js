@@ -8,9 +8,11 @@
   "use strict";
   const W = root.W || (typeof require !== "undefined" ? require("./engine.js") : null);
   const AI = root.AI || (typeof require !== "undefined" ? require("./ai.js") : null);
-  const { suitOf, valueOf, isZ, isN, winnerIdx, legalFrom, cardName, SUITS } = W;
+  const { suitOf, valueOf, isZ, isN, winnerIdx, legalFrom, SUITS } = W;
+  const i18 = root.i18 || ((s, ...v) => (s.raw ? s.reduce((a, x, i) => a + v[i - 1] + x) : s));   // im Test (Node) ohne Sprachtabelle
+  const cardName = (c) => i18(W.cardName(c));
   const ME = 0;
-  const col = (s) => SUITS[s].color;
+  const col = (s) => i18(SUITS[s].color);
 
   // ------------------------------------------------------------------ Ansage
 
@@ -21,16 +23,16 @@
     let t = 0;
     for (const c of hand) {
       let v = 0, why = "";
-      if (isZ(c)) { v = 0.95; why = "gewinnt fast immer"; }
-      else if (isN(c)) { v = 0; why = "gewinnt nie"; }
+      if (isZ(c)) { v = 0.95; why = i18("gewinnt fast immer"); }
+      else if (isN(c)) { v = 0; why = i18("gewinnt nie"); }
       else {
         const k = valueOf(c);
         if (suitOf(c) === trump) {
           v = k >= 12 ? 0.85 : k >= 9 ? 0.6 - crowd : k >= 5 ? 0.35 - crowd : 0.18;
-          why = k >= 12 ? "hoher Trumpf" : k >= 9 ? "mittlerer Trumpf" : "niedriger Trumpf";
+          why = k >= 12 ? i18("hoher Trumpf") : k >= 9 ? i18("mittlerer Trumpf") : i18("niedriger Trumpf");
         } else {
           v = k === 13 ? 0.7 - crowd * 2 : k === 12 ? 0.42 - crowd * 2 : k === 11 ? 0.2 - crowd : 0;
-          why = k >= 11 ? "hohe Farbkarte, kann gestochen werden" : "zu niedrig";
+          why = k >= 11 ? i18("hohe Farbkarte, kann gestochen werden") : i18("zu niedrig");
         }
       }
       // wie AI.estimateTricks: keine Untergrenze je Karte (bei vielen Spielern kann eine Farbkarte leicht negativ zählen)
@@ -39,9 +41,9 @@
     }
     const extra = [];
     const trumps = hand.filter((c) => c < 52 && suitOf(c) === trump).length;
-    if (trumps >= 3) { const b = (trumps - 2) * 0.2; t += b; extra.push({ text: `${trumps} Trümpfe: lange Trumpffarbe`, v: b }); }
-    if (round === 1 && n >= 5) { extra.push({ text: `Runde 1 mit ${n} Spielern: ×0,8`, v: t * 0.8 - t }); t *= 0.8; }
-    if (crowd > 0.05) extra.push({ text: `${n} Spieler, ${round} Karten: Farbkarten etwas schwächer`, v: null });
+    if (trumps >= 3) { const b = (trumps - 2) * 0.2; t += b; extra.push({ text: i18`${trumps} Trümpfe: lange Trumpffarbe`, v: b }); }
+    if (round === 1 && n >= 5) { extra.push({ text: i18`Runde 1 mit ${n} Spielern: ×0,8`, v: t * 0.8 - t }); t *= 0.8; }
+    if (crowd > 0.05) extra.push({ text: i18`${n} Spieler, ${round} Karten: Farbkarten etwas schwächer`, v: null });
     rows.sort((a, b) => b.v - a.v);
     return { rows, extra, total: Math.max(0, t) };
   }
@@ -67,16 +69,16 @@
     const ev = sim.ev.filter((e) => legal.includes(e.b));
     const notes = [];
     const f = W.forbiddenBid(G);
-    if (f !== null && f !== undefined && f >= 0) notes.push(`Plus/minus Eins: ${f} ist für dich verboten (sonst gingen die Ansagen genau auf).`);
+    if (f !== null && f !== undefined && f >= 0) notes.push(i18`Plus/minus Eins: ${f} ist für dich verboten (sonst gingen die Ansagen genau auf).`);
     const known = W.bidsHidden(G) ? [] : G.bids.filter((b, p) => p !== ME && b !== null);
     if (known.length) {
       const s = known.reduce((a, b) => a + b, 0);
-      notes.push(`Die anderen haben zusammen ${s} von ${G.round} Stichen angesagt${s > G.round ? " – es wird ein Kampf um Stiche" : s < G.round - 1 ? " – es bleiben Stiche übrig" : ""}.`);
+      notes.push(i18`Die anderen haben zusammen ${s} von ${G.round} Stichen angesagt${s > G.round ? i18(" – es wird ein Kampf um Stiche") : s < G.round - 1 ? i18(" – es bleiben Stiche übrig") : ""}.`);
     }
-    if (G.dealer === ME) notes.push("Du bist Geber: Du sagst als Letzter an und kennst alle anderen Ansagen.");
-    else if ((G.dealer + 1) % G.n === ME) notes.push("Du sagst als Erster an und spielst auch als Erster aus.");
-    if (G.trump === null || G.trump === undefined) notes.push("Kein Trumpf in dieser Runde: Nur Zauberer und hohe Karten zählen.");
-    if (hell) notes.push("Hellsehen: Du kennst deine eigene Karte nicht – die KI rechnet mit den Karten der anderen.");
+    if (G.dealer === ME) notes.push(i18("Du bist Geber: Du sagst als Letzter an und kennst alle anderen Ansagen."));
+    else if ((G.dealer + 1) % G.n === ME) notes.push(i18("Du sagst als Erster an und spielst auch als Erster aus."));
+    if (G.trump === null || G.trump === undefined) notes.push(i18("Kein Trumpf in dieser Runde: Nur Zauberer und hohe Karten zählen."));
+    if (hell) notes.push(i18("Hellsehen: Du kennst deine eigene Karte nicht – die KI rechnet mit den Karten der anderen."));
     return {
       ai: sim.bid,
       ev,
@@ -116,9 +118,9 @@
   }
   function threatText(c, th) {
     const bits = [];
-    if (th.hi) bits.push(`${th.hi} höhere ${col(suitOf(c))}`);
-    if (th.tr) bits.push(`${th.tr} Trümpfe`);
-    if (th.z) bits.push(`${th.z} Zauberer`);
+    if (th.hi) bits.push(i18`${th.hi} höhere ${col(suitOf(c))}`);
+    if (th.tr) bits.push(i18`${th.tr} Trümpfe`);
+    if (th.z) bits.push(i18`${th.z} Zauberer`);
     return bits.join(", ");
   }
 
@@ -132,29 +134,29 @@
     const parts = [];
     if (need > 0) {
       if (!trick.length) {
-        if (isZ(c)) parts.push(`Du brauchst noch ${need} Stich${need > 1 ? "e" : ""}: Mit dem Zauberer holst du einen sicher.`);
-        else if (isN(c)) parts.push(`Der Narr macht keinen Stich – du gibst das Ausspielen ab, obwohl du noch ${need} brauchst.`);
+        if (isZ(c)) parts.push(i18`Du brauchst noch ${need} Stich${need > 1 ? "e" : ""}: Mit dem Zauberer holst du einen sicher.`);
+        else if (isN(c)) parts.push(i18`Der Narr macht keinen Stich – du gibst das Ausspielen ab, obwohl du noch ${need} brauchst.`);
         else {
           const th = threats(G, c, []);
-          parts.push(th.total === 0 ? `${name} kann niemand mehr schlagen – ein sicherer Stich.` : `${name} spielt auf Stich. Noch unbekannt und gefährlich: ${threatText(c, th)}.`);
+          parts.push(th.total === 0 ? i18`${name} kann niemand mehr schlagen – ein sicherer Stich.` : i18`${name} spielt auf Stich. Noch unbekannt und gefährlich: ${threatText(c, th)}.`);
         }
       } else if (winsNow) {
-        if (last) parts.push(`${name} gewinnt den Stich sicher – du bist als Letzter dran.`);
+        if (last) parts.push(i18`${name} gewinnt den Stich sicher – du bist als Letzter dran.`);
         else {
           const th = threats(G, c, trick);
-          parts.push(isZ(c) ? "Der Zauberer gewinnt den Stich sicher." : th.total === 0 ? `${name} liegt vorn und ist nicht mehr zu schlagen.` : `${name} liegt vorn, aber nach dir könnte noch etwas drüber kommen (unbekannt: ${threatText(c, th)}).`);
+          parts.push(isZ(c) ? i18("Der Zauberer gewinnt den Stich sicher.") : th.total === 0 ? i18`${name} liegt vorn und ist nicht mehr zu schlagen.` : i18`${name} liegt vorn, aber nach dir könnte noch etwas drüber kommen (unbekannt: ${threatText(c, th)}).`);
         }
       } else {
-        parts.push(isN(c) ? "Diesen Stich kannst du nicht holen – der Narr wird abgeworfen." : `${name} gewinnt diesen Stich nicht – sie wird abgeworfen, damit bessere Karten für später bleiben.`);
+        parts.push(isN(c) ? i18("Diesen Stich kannst du nicht holen – der Narr wird abgeworfen.") : i18`${name} gewinnt diesen Stich nicht – sie wird abgeworfen, damit bessere Karten für später bleiben.`);
       }
     } else {
-      const over = need < 0 ? ` (du hast schon ${-need} zu viel)` : "";
+      const over = need < 0 ? i18` (du hast schon ${-need} zu viel)` : "";
       if (!trick.length) {
-        parts.push(isN(c) ? `Du willst keinen Stich mehr${over}: Der Narr kann nie gewinnen.` : isZ(c) ? `Der Zauberer holt einen Stich, den du nicht willst${over}.` : `Du willst keinen Stich mehr${over}: ${name} spielt niedrig aus.`);
+        parts.push(isN(c) ? i18`Du willst keinen Stich mehr${over}: Der Narr kann nie gewinnen.` : isZ(c) ? i18`Der Zauberer holt einen Stich, den du nicht willst${over}.` : i18`Du willst keinen Stich mehr${over}: ${name} spielt niedrig aus.`);
       } else if (!winsNow) {
-        parts.push(isN(c) ? `Der Narr verliert sicher – gut, du willst keinen Stich mehr${over}.` : `${name} verliert den Stich – gut, du willst keinen mehr${over}. So wirst du eine hohe Karte los.`);
+        parts.push(isN(c) ? i18`Der Narr verliert sicher – gut, du willst keinen Stich mehr${over}.` : i18`${name} verliert den Stich – gut, du willst keinen mehr${over}. So wirst du eine hohe Karte los.`);
       } else {
-        parts.push(`${name} gewinnt den Stich – den willst du eigentlich nicht${over}.`);
+        parts.push(i18`${name} gewinnt den Stich – den willst du eigentlich nicht${over}.`);
       }
     }
     return parts.join(" ");

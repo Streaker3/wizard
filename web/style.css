@@ -2247,3 +2247,17 @@ body.training::after {
 .tr-trick > div small { font-size: 10px; opacity: .75; }
 .tr-trick .rv-c { margin: 0; }
 .tr-trick .need { margin-left: auto; padding: 3px 7px; border-radius: 10px; background: var(--px-bg2); border: 2px solid var(--px-edge); }
+
+/* Sprachen (Englisch, Spanisch) */
+html[lang=en] #hand .hc.trump::before, html[lang=en] #trump-card:not(.hidden-trump)::before { content: "TRUMP"; }
+html[lang=es] #hand .hc.trump::before, html[lang=es] #trump-card:not(.hidden-trump)::before { content: "TRIUNFO"; }
+html[lang=en] #hand .hc.pre::after { content: "QUEUED"; }
+html[lang=es] #hand .hc.pre::after { content: "RESERVADA"; }
+html[lang=es] body.training::after { content: "PRÁCTICA"; }
+.panel.start .st-lang { max-width: 340px; margin: 10px auto 12px; }
+.panel.start.sv-c .st-lang { order: 0; width: 100%; }
+#menu .langseg { margin: 2px 0 10px; }
+/* Die Pixelschrift verschmilzt „fi“ zu einem Zeichen, das wie ein A aussieht („final“, „first“) */
+html, button, input { font-variant-ligatures: none; }
+.me-top .me-name { flex: 0 1 auto; min-width: min-content; }
+@media (max-width: 560px) { .panel.block h2 { margin-top: 58px; font-size: 24px; } }

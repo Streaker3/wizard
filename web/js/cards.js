@@ -1,6 +1,7 @@
 /* Wizard – Kartenbilder (eigene Zeichnungen als SVG, keine Original-Illustrationen). */
 (function (root) {
   "use strict";
+  const LZ = i18.pick("Z", "W", "M"), LN = i18.pick("N", "J", "B");   // Eckbuchstabe: Zauberer/Wizard/Mago, Narr/Jester/Bufón
   const { suitOf, valueOf, isZ, isN, SUITS } = root.W;
 
   const ICON = {
@@ -58,8 +59,8 @@
     const name = artName(c);
     const z = isZ(c), n = isN(c);
     const cls = z ? "z" : n ? "n" : `s${suitOf(c)}`;
-    const corner = z ? "Z" : n ? "N" : `${valueOf(c)}<i>${icon(suitOf(c))}</i>`;
-    const label = z ? "Zauberer" : n ? "Narr" : SUITS[suitOf(c)].name;
+    const corner = z ? LZ : n ? LN : `${valueOf(c)}<i>${icon(suitOf(c))}</i>`;
+    const label = z ? i18("Zauberer") : n ? i18("Narr") : i18(SUITS[suitOf(c)].name);
     return `<div class="wc img ${cls} ${extra}" data-c="${c}"><div class="fr" style="background-image:url(${artURL(name)})">
       <span class="ix tl">${corner}</span><div class="nm">${label}</div></div></div>`;
   }
@@ -91,9 +92,9 @@
     if (c === null || c === undefined || c < 0) return `<div class="wc back px ${extra}"><div class="cf"><div class="ar art-rueckseite"></div></div></div>`;
     const z = isZ(c), n = isN(c);
     const cls = z ? "z" : n ? "n" : `s${suitOf(c)}`;
-    const num = z ? "Z" : n ? "N" : valueOf(c);
+    const num = z ? LZ : n ? LN : valueOf(c);
     const ic = pxIcon(z ? "z" : n ? "n" : suitOf(c));
-    const label = z ? "Zauberer" : n ? "Narr" : SUITS[suitOf(c)].name;
+    const label = z ? i18("Zauberer") : n ? i18("Narr") : i18(SUITS[suitOf(c)].name);
     const hi = !z && !n && valueOf(c) >= 11;   // 11, 12, 13: Lichtstreif
     const zap = z ? `<span class="holo"></span><span class="zap b${c % 4}"></span>` : hi ? `<span class="sweep"></span>` : "";
     const zd = z || n || hi ? ` style="--zd:${-((c * 1.37) % 4.6).toFixed(2)}s"` : "";
@@ -112,28 +113,28 @@
     }
     if (ART[artName(c)]) return imgCard(c, extra);
     if (isZ(c)) {
-      return `<div class="wc z ${extra}" data-c="${c}"><div class="fr">
-        <span class="ix tl">Z</span>
+      return i18`<div class="wc z ${extra}" data-c="${c}"><div class="fr">
+        <span class="ix tl">${LZ}</span>
         <div class="art">${HAT}</div><div class="nm">Zauberer</div></div></div>`;
     }
     if (isN(c)) {
-      return `<div class="wc n ${extra}" data-c="${c}"><div class="fr">
-        <span class="ix tl">N</span>
+      return i18`<div class="wc n ${extra}" data-c="${c}"><div class="fr">
+        <span class="ix tl">${LN}</span>
         <div class="art">${JESTER}</div><div class="nm">Narr</div></div></div>`;
     }
     const s = suitOf(c), v = valueOf(c);
     return `<div class="wc s${s} ${extra}" data-c="${c}"><div class="fr">
       <span class="ix tl">${v}<i>${icon(s)}</i></span>
-      <div class="art">${icon(s)}<b>${v}</b></div><div class="nm">${SUITS[s].name}</div></div></div>`;
+      <div class="art">${icon(s)}<b>${v}</b></div><div class="nm">${i18(SUITS[s].name)}</div></div></div>`;
   }
 
   /** Kleiner farbiger Punkt / Name einer Farbe */
   const suitChip = (s) =>
     s === null || s === undefined
-      ? `<span class="schip none">kein Trumpf</span>`
-      : `<span class="schip s${s}"><i>${pxIcon(s)}</i>${SUITS[s].color}</span>`;
+      ? i18`<span class="schip none">kein Trumpf</span>`
+      : `<span class="schip s${s}"><i>${pxIcon(s)}</i>${i18(SUITS[s].color)}</span>`;
   /** Chip für Zauberer ("z") oder Narren ("n") mit Pixel-Symbol */
-  const specialChip = (k) => `<span class="schip ${k === "z" ? "zz" : "nn"}"><i>${pxIcon(k)}</i>${k === "z" ? "Zauberer" : "Narren"}</span>`;
+  const specialChip = (k) => `<span class="schip ${k === "z" ? "zz" : "nn"}"><i>${pxIcon(k)}</i>${k === "z" ? i18("Zauberer") : i18("Narren")}</span>`;
 
   root.Cards = { cardHTML, suitChip, specialChip, pxIcon, icon, HAT, JESTER, MOON, ICON, ready, ART, ART_V, artName };
 })(window);
