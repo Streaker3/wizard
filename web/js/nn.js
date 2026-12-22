@@ -122,11 +122,14 @@
     } catch (e) { net = null; return null; }
   }
   function dense(l, x, relu) {
-    const y = new Float32Array(l.out);
+    const y = new Float32Array(l.out), w = l.w;
+    const idx = new Int32Array(l.in);          // Nullen überspringen (über die Hälfte): gleiches Ergebnis, viel schneller
+    let m = 0;
+    for (let k = 0; k < l.in; k++) if (x[k] !== 0) idx[m++] = k;
     for (let o = 0; o < l.out; o++) {
       let s = l.b[o];
       const row = o * l.in;
-      for (let k = 0; k < l.in; k++) s += l.w[row + k] * x[k];
+      for (let j = 0; j < m; j++) { const k = idx[j]; s += w[row + k] * x[k]; }
       y[o] = relu && s < 0 ? 0 : s;
     }
     return y;
@@ -140,6 +143,46 @@
   /** Aktion der trainierten KI (greedy oder mit Temperatur) im Format von W.act */
   function decide(G, p, temperature = 0) {
     return pick(forward(observe(G, p)).logits, legalMask(G), temperature);
+  }
+
+  // ------------------------------------------------------------------ Farb-Mittelung (stärker als decide)
+  // Die vier Farben sind gleichwertig, das Netz hat aber jede einzeln gelernt und zieht je nach Farbname etwas anders.
+  // Deshalb: dieselbe Lage mit allen 24 Farb-Vertauschungen fragen (Trumpf wird mitgetauscht), zurückübersetzen, mitteln.
+  const PERMS = [];
+  for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) for (let c = 0; c < 4; c++) for (let d = 0; d < 4; d++)
+    if (new Set([a, b, c, d]).size === 4) PERMS.push([a, b, c, d]);
+  // Stellen mit Farbbezug: [Anfang, Einträge je Farbe] – Hand, gesehene Karten, Trumpf, Stich, zu bedienende Farbe, Fehlfarben
+  const SUIT_OBS = [[0, 13], [60, 13], [120, 1]];
+  for (let r = 0; r < MAXS; r++) SUIT_OBS.push([126 + 8 * r + 1, 1], [126 + 8 * MAXS + 15 + 14 * r + 6, 1]);
+  SUIT_OBS.push([126 + 8 * MAXS + 3, 1]);
+  const SUIT_ACT = [[0, 1], [A_CARD, 13]];
+  function swapSuits(x, blocks, perm) {
+    const y = x.slice();
+    for (const [base, w] of blocks) for (let f = 0; f < 4; f++) for (let k = 0; k < w; k++) y[base + perm[f] * w + k] = x[base + f * w + k];
+    return y;
+  }
+  /** Mittlere Log-Wahrscheinlichkeit je Aktion über alle Farb-Vertauschungen */
+  function averagedLogits(G, p) {
+    const obs = observe(G, p), mask = legalMask(G), sum = new Float32Array(N_ACTIONS);
+    for (const perm of PERMS) {
+      const l = forward(swapSuits(obs, SUIT_OBS, perm)).logits, m = swapSuits(mask, SUIT_ACT, perm);
+      let mx = -Infinity, tot = 0;
+      for (let a = 0; a < N_ACTIONS; a++) if (m[a] && l[a] > mx) mx = l[a];
+      for (let a = 0; a < N_ACTIONS; a++) if (m[a]) tot += Math.exp(l[a] - mx);
+      const norm = mx + Math.log(tot);
+      const back = (base, w, f, k) => { const i = base + f * w + k; if (mask[i]) sum[i] += l[base + perm[f] * w + k] - norm; };
+      for (const [base, w] of SUIT_ACT) for (let f = 0; f < 4; f++) for (let k = 0; k < w; k++) back(base, w, f, k);
+      for (let a = A_BID; a < A_CARD; a++) if (mask[a]) sum[a] += l[a] - norm;
+      for (let a = A_CARD + 52; a < N_ACTIONS; a++) if (mask[a]) sum[a] += l[a] - norm;   // Zauberer, Narren
+    }
+    for (let a = 0; a < N_ACTIONS; a++) sum[a] /= PERMS.length;
+    return sum;
+  }
+  function decideAveraged(G, p) {
+    const m = legalMask(G);
+    let count = 0;
+    for (const x of m) count += x;
+    return pick(count > 1 ? averagedLogits(G, p) : new Float32Array(N_ACTIONS), m, 0);
   }
 
   // ------------------------------------------------------------------ Stufe „Unmöglich“ (Team gegen dich)
@@ -195,7 +238,7 @@
     return { type: "play", card: best - A_CARD };
   }
 
-  const NN = { observe, observeTeam, captainOf, legalMask, setWeights, load, loadTeam, forward, decide, decideTeam, OBS,
+  const NN = { observe, observeTeam, captainOf, legalMask, setWeights, load, loadTeam, forward, decide, decideAveraged, averagedLogits, swapSuits, SUIT_OBS, PERMS, decideTeam, OBS,
     get teamReady() { return !!tnet; }, get ready() { return !!net; }, get meta() { return net && net.meta; } };
   if (typeof module !== "undefined" && module.exports) module.exports = NN;
   else root.NN = NN;

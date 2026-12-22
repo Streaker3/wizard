@@ -311,22 +311,24 @@
   }
 
   function decide(s, p, level = "mittel", seed = null) {
+    let averaged = false; // Netz über alle Farb-Vertauschungen mitteln (stärker)
     // „Unmöglich“: Team-Netz (web/models/wizard_team.*) – alle KIs gegen Sitz 0 (dich); sonst wie „Schwer“
     if (level === "unmoeglich") {
       const NN = root.NN;
       const hell = s.opts && s.opts.hellsehen && s.round === 1 && (s.phase === "trump" || s.phase === "bid");
       if (!hell && NN && NN.teamReady && (s.phase === "trump" || s.phase === "bid" || s.phase === "play")) return NN.decideTeam(s, p, 0);
-      // ohne Team-Netz: Kapitän spielt wie „Schwer“, die anderen helfen per Simulation
+      // ohne Team-Netz: Kapitän spielt wie „Schwer“ (mit Farb-Mittelung), die anderen helfen per Simulation
       if (p !== captainOf(s, 0) && (s.phase === "bid" || s.phase === "play") && !(hell && s.phase === "bid"))
         return helperDecide(s, p, 0, seed === null ? Math.random : mulberry(seed));
       level = "schwer";
+      averaged = true;
     }
     // „Schwer“: trainiertes Netz (web/models/wizard_ki.*), sonst Rückfall auf „Mittel“ (Simulation)
     if (level === "schwer" || level === "profi") {
       const NN = root.NN;
       // Hellsehen, Runde 1: Das Netz kennt die Variante nicht (es sähe die eigene Karte) – Ansage und Trumpfwahl wie „Mittel“
       const hell = s.opts && s.opts.hellsehen && s.round === 1 && (s.phase === "trump" || s.phase === "bid");
-      if (!hell && NN && NN.ready && (s.phase === "trump" || s.phase === "bid" || s.phase === "play")) return NN.decide(s, p);
+      if (!hell && NN && NN.ready && (s.phase === "trump" || s.phase === "bid" || s.phase === "play")) return averaged ? NN.decideAveraged(s, p) : NN.decide(s, p);
       level = "mittel";
     }
     const rnd = seed === null ? Math.random : mulberry(seed);
