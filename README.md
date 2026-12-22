@@ -17,7 +17,7 @@ python3 server.py        # -> http://localhost:8766
 Das Spiel läuft komplett im Browser. Der Spielstand wird im Browser gespeichert, nach dem Neuladen kann man weiterspielen.
 
 - 3–6 Spieler (du + 2–5 Computergegner), Gegnerstärke Leicht (Faustregeln) / Mittel (Simulation) / Schwer (trainierte KI)
-  / Unmöglich (alle KIs als Team gegen dich: die KI mit den meisten Punkten ist Kapitän und spielt wie Schwer, gemittelt über alle 24 Farb-Vertauschungen (`NN.decideAveraged`, Messung: `tests/eval_farben.js`), die anderen
+  / Unmöglich (alle KIs als Team gegen dich: die KI mit den meisten Punkten ist Kapitän und spielt wie Schwer, gemittelt über alle 24 Farb-Vertauschungen (`NN.decideAveraged`, Messung: `tests/eval_farben.js`) und denkt voraus (seine bis zu vier besten Karten werden mit ausgelosten Händen vom Netz zu Ende gespielt, `NETSIM` in `ai.js`: +50 Punkte Vorsprung, 82 + 61 Partien; bei den Helfern brachte das nichts), die anderen
   wählen per Simulation den Zug mit dem größten Vorsprung des Kapitäns vor dir – ohne deine Karten zu sehen).
   Ein trainiertes Team-Netz (`train_team.py`, Export als `wizard_team`) würde automatisch genutzt, war im Test aber schwächer.
 - Varianten aus der offiziellen Anleitung: **Plus/minus Eins**, **Hellsehen**

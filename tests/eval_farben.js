@@ -1,5 +1,7 @@
 // Farb-Mittelung messen: Sitz 0 = „Schwer“ (als Ersatz für dich), alle anderen = eine der Gegnerarten.
-// node tests/eval_farben.js [schwer|schwer+|unmoeglich-alt|unmoeglich] [Sekunden] [Spieler]     „pruef“ = Vertauschung prüfen
+// node tests/eval_farben.js [Art] [Sekunden] [Spieler] [Startzahl]     gleiche Startzahl = gleiche Karten für jede Art
+//   schwer | schwer+ (alle mit Farb-Mittelung) | unmoeglich (wie im Spiel)
+//   unmoeglich-farbe (Kapitän ohne Vorausdenken) | unmoeglich-alt (ohne beides) | pruef = Farb-Vertauschung prüfen
 "use strict";
 const fs = require("fs"), path = require("path");
 global.W = require("../web/js/engine.js");
@@ -35,19 +37,26 @@ if (kind === "pruef") {
   console.log(`${lagen} Lagen geprüft: Beobachtung falsch ${fehler}, Zug hängt vom Farbnamen ab ${anders}`);
   process.exit(fehler || anders > lagen * 0.01 ? 1 : 0);
 }
+if (kind.startsWith("unmoeglich-")) AI.NETSIM.on = false;
+const start = +(process.argv[5] || Math.floor(Math.random() * 1e6)), partien = [];
+const mischen = (x) => { let a = x >>> 0; Math.random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 let games = 0, wins = 0, hits = 0, rounds = 0, gap = 0, zeit = 0, zuege = 0, max = 0;
 const t0 = Date.now();
-NN.decideAveraged = kind === "unmoeglich-alt" ? NN.decide : (s, p) => { const t = performance.now(), r = averaged(s, p), d = performance.now() - t; zeit += d; zuege++; max = Math.max(max, d); return r; };
+NN.decideAveraged = kind === "unmoeglich-alt" ? NN.decide : averaged;
 const gegner = (s, p) => kind === "schwer+" ? NN.decideAveraged(s, p) : AI.decide(s, p, kind === "schwer" ? "schwer" : "unmoeglich");
 while (Date.now() - t0 < secs * 1000) {
+  const karten = start * 1e5 + games * 100;
+  mischen(karten);
   const s = W.newGame({ names: Array(n).fill("x"), firstDealer: games % n });
   while (s.phase !== "gameOver") {
     if (s.phase === "trickDone") { W.act(s, { type: "collect" }); continue; }
-    if (s.phase === "roundDone") { hits += +(s.roundResult.bids[0] === s.roundResult.won[0]); rounds++; W.act(s, { type: "next" }); continue; }
+    if (s.phase === "roundDone") { mischen(karten + s.round); hits += +(s.roundResult.bids[0] === s.roundResult.won[0]); rounds++; W.act(s, { type: "next" }); continue; }
     const p = s.phase === "trump" ? s.dealer : s.toAct;
-    W.act(s, p === 0 ? NN.decide(s, 0) : gegner(s, p));
+    const t = performance.now(), a = p === 0 ? NN.decide(s, 0) : gegner(s, p), d = performance.now() - t;
+    if (p) { zeit += d; zuege++; max = Math.max(max, d); }
+    W.act(s, a);
   }
   const best = Math.max(...s.scores.slice(1));
-  wins += s.scores[0] > best ? 1 : s.scores[0] === best ? 0.5 : 0; gap += best - s.scores[0]; games++;
+  wins += s.scores[0] > best ? 1 : s.scores[0] === best ? 0.5 : 0; gap += best - s.scores[0]; partien.push([karten, best - s.scores[0], s.scores[0] > best ? 1 : 0]); games++;
 }
-console.log(JSON.stringify({ kind, n, games, wins, hits, rounds, gap, msJeZug: +(zeit / Math.max(1, zuege)).toFixed(1), msMax: +max.toFixed(0) }));
+console.log(JSON.stringify({ kind, n, games, wins, hits, rounds, gap, msJeZug: +(zeit / Math.max(1, zuege)).toFixed(1), msMax: +max.toFixed(0), partien }));

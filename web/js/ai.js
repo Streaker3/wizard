@@ -259,6 +259,52 @@
     }
     return won;
   }
+  // Der Kapitän denkt mit dem trainierten Netz voraus: verdeckte Karten auslosen, jede mögliche Karte probieren und den Rest der
+  // Runde vom Netz für alle spielen lassen. Rechenarbeit ist begrenzt, damit das Handy nicht hängt.
+  // Bei den Helfern brachte dasselbe nichts (gemessen, siehe README) – sie bleiben bei den Faustregeln oben.
+  const NETSIM = { on: true, samples: 12, minSamples: 4, maxSteps: 1500, maxMs: 350 };
+  function netRollout(s, p, hands, bids, first) {
+    const g = { n: s.n, round: s.round, rounds: s.rounds, dealer: s.dealer, trump: s.trump, trumpCard: s.trumpCard, opts: s.opts, scores: s.scores, phase: "play",
+      hands: hands.map((h) => h.slice()), bids, won: s.won.slice(), played: s.played.slice(), trick: s.trick.map((t) => ({ ...t })),
+      voids: s.voids.map((v) => v.slice()), trickNo: s.trickNo, toAct: p };
+    let c = first;
+    for (;;) {
+      const q = g.toAct, h = g.hands[q], before = g.trick.map((t) => t.c);
+      if (c === null) {
+        const legal = legalFrom(h, before, g.opts.zfrei);
+        c = legal.length === 1 ? legal[0] : root.NN.bestCard(g, q, legal);
+      }
+      const ls = W.leadSuit(before);
+      if (!(g.opts.zfrei && before.some(isZ)) && ls !== null && ls !== ZAUBERER && c < 52 && suitOf(c) !== ls) g.voids[q][ls] = true;
+      h.splice(h.indexOf(c), 1);
+      g.trick.push({ p: q, c }); g.played.push(c);
+      c = null;
+      if (g.trick.length < g.n) { g.toAct = (q + 1) % g.n; continue; }
+      const w = g.trick[winnerIdx(g.trick.map((t) => t.c), g.trump)].p;
+      g.won[w]++; g.trick = []; g.toAct = w; g.trickNo++;
+      if (!g.hands[w].length) return g.won;
+    }
+  }
+  /** Beste Karte aus cards für den Vorsprung des Kapitäns vor H – oder null, wenn es zu viel Rechenarbeit wäre */
+  function netSimCard(s, p, H, cap, cards, rnd) {
+    const left = s.hands.reduce((a, h) => a + h.length, 0);
+    const samples = Math.min(NETSIM.samples, Math.floor(NETSIM.maxSteps / (cards.length * left)));
+    if (samples < NETSIM.minSamples) return null;
+    const view = W.viewFor(s, p), sum = cards.map(() => 0), t0 = Date.now();
+    for (let k = 0; k < samples && (k < NETSIM.minSamples || Date.now() - t0 < NETSIM.maxMs); k++) {
+      const hands = determinize(view, rnd), bids = guessBids(view, hands);
+      cards.forEach((c, i) => {
+        const won = netRollout(s, p, hands, bids, c);
+        sum[i] += roundScore(bids[cap], won[cap]) - roundScore(bids[H], won[H]);
+      });
+    }
+    return cards[sum.indexOf(Math.max(...sum))];
+  }
+  /** Kapitän: die aussichtsreichsten Karten des Netzes (Farb-Mittelung) noch einmal durchspielen */
+  function captainCard(s, p, H, rnd) {
+    const cards = root.NN.topCards(s, p, 4, 0.02);
+    return cards.length < 2 ? null : netSimCard(s, p, H, p, cards, rnd);
+  }
   function helperDecide(s, p, H, rnd) {
     const view = W.viewFor(s, p), cap = captainOf(s, H);
     const margin = (bids, won) => roundScore(bids[cap], won[cap]) - roundScore(bids[H], won[H]);
@@ -282,6 +328,7 @@
     if (legal.length === 1) return { type: "play", card: legal[0] };
     const reps = [], seen = new Set();
     for (const c of legal) { const k = isZ(c) ? "Z" : isN(c) ? "N" : c; if (!seen.has(k)) { seen.add(k); reps.push(c); } }
+    if (reps.length === 1) return { type: "play", card: reps[0] };
     const samples = Math.max(8, Math.min(80, Math.round(2400 / (legal.length * (hand.length * s.n + 4)))));
     const v2 = { ...view, leaderNext: s.trick.length ? null : p };
     const sum = new Map(reps.map((c) => [c, 0]));
@@ -317,9 +364,13 @@
       const NN = root.NN;
       const hell = s.opts && s.opts.hellsehen && s.round === 1 && (s.phase === "trump" || s.phase === "bid");
       if (!hell && NN && NN.teamReady && (s.phase === "trump" || s.phase === "bid" || s.phase === "play")) return NN.decideTeam(s, p, 0);
-      // ohne Team-Netz: Kapitän spielt wie „Schwer“ (mit Farb-Mittelung), die anderen helfen per Simulation
+      // ohne Team-Netz: Kapitän spielt wie „Schwer“ (mit Farb-Mittelung) und denkt voraus, die anderen helfen per Simulation
       if (p !== captainOf(s, 0) && (s.phase === "bid" || s.phase === "play") && !(hell && s.phase === "bid"))
         return helperDecide(s, p, 0, seed === null ? Math.random : mulberry(seed));
+      if (NETSIM.on && s.phase === "play" && NN && NN.ready) {
+        const c = captainCard(s, p, 0, seed === null ? Math.random : mulberry(seed));
+        if (c !== null) return { type: "play", card: c };
+      }
       level = "schwer";
       averaged = true;
     }
@@ -379,7 +430,7 @@
     return null;
   }
 
-  const AI = { decide, advise, estimateTricks, heuristicCard, determinize, simBid, simCard, chooseTrump, LEVELS, ZAUBERER };
+  const AI = { decide, advise, estimateTricks, heuristicCard, determinize, simBid, simCard, chooseTrump, LEVELS, NETSIM, ZAUBERER };
   if (typeof module !== "undefined" && module.exports) module.exports = AI;
   else root.AI = AI;
 })(typeof window !== "undefined" ? window : globalThis);

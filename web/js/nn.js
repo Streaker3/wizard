@@ -48,7 +48,7 @@
     o[i] = cards.length / MAXS;
     o[i + 1] = G.phase === "play" ? (n - cards.length - 1) / MAXS : 0;
     i += 2;
-    const bids = W.viewFor ? W.viewFor(G, p).bids : G.bids;
+    const hidden = W.bidsHidden(G), bids = G.bids.map((b, q) => (q !== p && hidden ? null : b));   // wie W.viewFor
     const playedNow = new Set(trick.map((t) => t.p));
     let bestOther = -Infinity;
     for (let q = 0; q < n; q++) if (q !== p) bestOther = Math.max(bestOther, G.scores[q]);
@@ -126,7 +126,17 @@
     const idx = new Int32Array(l.in);          // Nullen überspringen (über die Hälfte): gleiches Ergebnis, viel schneller
     let m = 0;
     for (let k = 0; k < l.in; k++) if (x[k] !== 0) idx[m++] = k;
-    for (let o = 0; o < l.out; o++) {
+    let o = 0;
+    for (const N = l.in; o + 3 < l.out; o += 4) {   // vier Neuronen auf einmal (schneller, gleiches Ergebnis)
+      const r0 = o * N, r1 = r0 + N, r2 = r1 + N, r3 = r2 + N;
+      let a = l.b[o], b = l.b[o + 1], c = l.b[o + 2], d = l.b[o + 3];
+      for (let j = 0; j < m; j++) {
+        const k = idx[j], v = x[k];
+        a += w[r0 + k] * v; b += w[r1 + k] * v; c += w[r2 + k] * v; d += w[r3 + k] * v;
+      }
+      y[o] = relu && a < 0 ? 0 : a; y[o + 1] = relu && b < 0 ? 0 : b; y[o + 2] = relu && c < 0 ? 0 : c; y[o + 3] = relu && d < 0 ? 0 : d;
+    }
+    for (; o < l.out; o++) {
       let s = l.b[o];
       const row = o * l.in;
       for (let j = 0; j < m; j++) { const k = idx[j]; s += w[row + k] * x[k]; }
@@ -177,6 +187,21 @@
     }
     for (let a = 0; a < N_ACTIONS; a++) sum[a] /= PERMS.length;
     return sum;
+  }
+  /** Beste erlaubte Karte ohne den Rest (für die Gedankenspiele in ai.js) */
+  function bestCard(G, p, legal) {
+    const [l0, l1, l2, pi] = net.layers, l = dense(pi, dense(l2, dense(l1, dense(l0, observe(G, p), true), true), true), false);
+    let best = legal[0];
+    for (const c of legal) if (l[A_CARD + c] > l[A_CARD + best]) best = c;
+    return best;
+  }
+  /** Aussichtsreichste Karten laut Farb-Mittelung: höchstens max, jede mit mindestens minP Wahrscheinlichkeit */
+  function topCards(G, p, max, minP) {
+    const legal = W.legal(G, p);
+    if (legal.length < 2) return legal;
+    const l = averagedLogits(G, p), mx = Math.max(...legal.map((c) => l[A_CARD + c]));
+    const e = legal.map((c) => [c, Math.exp(l[A_CARD + c] - mx)]), tot = e.reduce((a, x) => a + x[1], 0);
+    return e.filter((x) => x[1] / tot > minP).sort((a, b) => b[1] - a[1]).slice(0, max).map((x) => x[0]);
   }
   function decideAveraged(G, p) {
     const m = legalMask(G);
@@ -238,7 +263,7 @@
     return { type: "play", card: best - A_CARD };
   }
 
-  const NN = { observe, observeTeam, captainOf, legalMask, setWeights, load, loadTeam, forward, decide, decideAveraged, averagedLogits, swapSuits, SUIT_OBS, PERMS, decideTeam, OBS,
+  const NN = { observe, observeTeam, captainOf, legalMask, setWeights, load, loadTeam, forward, decide, decideAveraged, averagedLogits, bestCard, topCards, swapSuits, SUIT_OBS, PERMS, decideTeam, OBS,
     get teamReady() { return !!tnet; }, get ready() { return !!net; }, get meta() { return net && net.meta; } };
   if (typeof module !== "undefined" && module.exports) module.exports = NN;
   else root.NN = NN;
