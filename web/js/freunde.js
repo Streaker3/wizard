@@ -23,6 +23,7 @@
   let versuch = 0, uhr = null, pingUhr = null, pongUhr = null, wach = null;
   let meldung = "";        // Hinweis im Menü, z. B. „Diesen Raum gibt es nicht“
   let ichBereit = false, balkenText = "", menuOffen = false;
+  let frisch = false;      // gerade selbst geöffnet: Varianten vom Startbildschirm übernehmen
 
   const ich = () => { let id = lager.get("freunde-id"); if (!id) { id = crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint32Array(5)), (x) => x.toString(36)).join("-"); lager.set("freunde-id", id); } return id; };
   const letzter = () => `freunde-raum-${A.spiel}`;
@@ -95,6 +96,10 @@
       const vorher = raum;
       raum = m; versuch = 0; code = m.code;
       lager.set(letzter(), code);
+      if (frisch) {
+        frisch = false;
+        if (m.chef && m.phase === "raum" && A.vorgabe) { m.cfg = { ...m.cfg, ...A.vorgabe() }; schicke({ t: "cfg", cfg: m.cfg }); }
+      }
       if (m.phase === "raum") {
         partie = 0;
         if (A.laeuft() && A.imEnde()) balken(); else { A.halt(); zeige(); }
@@ -164,7 +169,8 @@
       else if (w.length) setTimeout(balken, 6100 - Math.min(...w.map((x) => jetzt - wegSeit[x.name])));
     }
     if (html === balkenText) return;
-    balkenText = b.innerHTML = html;
+    balkenText = html;
+    b.innerHTML = A.schmuck ? A.schmuck(html) : html;
     b.classList.toggle("an", !!html);
   }
   document.addEventListener("click", (e) => {
@@ -230,15 +236,15 @@
           const r = await fetch(`${SERVER}/neu/${A.spiel}`, { method: "POST" });
           if (!r.ok) throw new Error(r.status);
           A.track("Freunde", "Raum geöffnet");
-          beitreten((await r.json()).code);
+          beitreten((await r.json()).code, true);
         } catch (err) { meldung = root.i18("Der Server ist gerade nicht erreichbar. Versuch es gleich noch mal."); menu(); }
       };
     } else $("#fr-name").onkeydown = (e) => { if (e.key === "Enter") rein(); };
     $("#fr-zurueck").onclick = () => { setzeAdresse(null); code = null; menuOffen = false; A.start(); };
     if (!TOUCH && !n) $("#fr-name").focus();
   }
-  function beitreten(c) {
-    code = c; raum = null; partie = 0; menuOffen = false;
+  function beitreten(c, neu = false) {
+    frisch = neu; code = c; raum = null; partie = 0; menuOffen = false;
     setzeAdresse(c);
     los();
     zeige();
@@ -271,20 +277,22 @@
     const wahl = (id, werte, an) => `<div class="seg" id="${id}">${werte.map(([w, t]) => `<button type="button" data-w="${w}" class="${w === an ? "on" : ""}">${t}</button>`).join("")}</div>`;
     const ki = Array.from({ length: kiMax - kiMin + 1 }, (_, i) => [kiMin + i, String(kiMin + i)]);
     const regeln = A.optionen.filter(([k]) => cfg.opts[k]).map(([, t]) => t);
+    const haken = ([k, t, d]) => `<label class="chk ${A.eines.includes(k) ? "one" : ""}"><input type="checkbox" data-opt="${k}" ${cfg.opts[k] ? "checked" : ""}><span>${t}<small>${d}</small></span></label>`;
     const einst = m.chef ? root.i18`
         ${ki.length > 1 || kiMin ? root.i18`<label>KI-Mitspieler ${wahl("fr-ki", ki, cfg.ki)}</label>` : ""}
         ${cfg.ki ? root.i18`<label>KI-Stufe ${wahl("fr-stufe", A.stufen, cfg.level)}</label>` : ""}
-        ${A.optionen.length ? root.i18`<details ${auf ? "open" : ""}><summary>Varianten ${regeln.length ? `· ${regeln.length}` : ""}</summary>${A.optionen.map(([k, t, d]) => `<label class="chk"><input type="checkbox" data-opt="${k}" ${cfg.opts[k] ? "checked" : ""}><span>${t}<small>${d}</small></span></label>`).join("")}</details>` : ""}
+        ${A.optionen.length ? root.i18`<details class="fr-vars" ${auf ? "open" : ""}><summary><span><b>Varianten</b><small>${regeln.join(" · ") || root.i18("keine aktiv")}</small></span><i>${root.i18("ändern")}</i></summary>
+          <div class="chk-wrap"><fieldset class="chk-group"><legend>Nur eine davon</legend>${A.optionen.filter(([k]) => A.eines.includes(k)).map(haken).join("")}</fieldset><div class="chk-free">${A.optionen.filter(([k]) => !A.eines.includes(k)).map(haken).join("")}</div></div></details>` : ""}
         <button type="button" class="${K()}" id="fr-start">Spiel starten</button>`
       : root.i18`<p class="fr-info">${[cfg.ki ? root.i18`${cfg.ki} KI (${A.stufen.find((x) => x[0] === cfg.level)[1]})` : "", ...regeln].filter(Boolean).join(" · ")}</p>
         <p class="fr-warte">${chef ? chef.name : ""} startet das Spiel, sobald alle da sind.</p>`;
-    A.overlay(root.i18`<div class="fr">
+    A.overlay(root.i18`<div class="fr fr-raum">
       <h2>Euer Raum</h2>
-      <div class="fr-kopf"><div id="fr-qr"></div><div><div class="fr-gross" aria-label="Raumcode">${m.code}</div>
+      <div class="fr-teil"><div class="fr-kopf"><div id="fr-qr"></div><div><div class="fr-gross" aria-label="Raumcode">${m.code}</div>
         <button type="button" class="${K(1)}" id="fr-teilen">🔗 Link schicken</button></div></div>
-      <ul class="fr-leute">${m.spieler.map((s, i) => `<li class="${s.da ? "" : "weg"}"><span>${s.chef ? "👑 " : ""}${s.name}${i === m.ich ? ` <small>(${root.i18("Du")})</small>` : s.da ? "" : ` <small>${root.i18("gerade weg")}</small>`}</span>${m.chef && i !== m.ich ? `<button type="button" data-raus="${i}" aria-label="${root.i18("Entfernen")}">✕</button>` : ""}</li>`).join("")}</ul>
-      ${einst}
-      <button type="button" class="fr-link" id="fr-weg">Raum verlassen</button></div>`);
+      <ul class="fr-leute">${m.spieler.map((s, i) => `<li class="${s.da ? "" : "weg"}"><span>${s.chef ? "👑 " : ""}${s.name}${i === m.ich ? ` <small>(${root.i18("Du")})</small>` : s.da ? "" : ` <small>${root.i18("gerade weg")}</small>`}</span>${m.chef && i !== m.ich ? `<button type="button" data-raus="${i}" aria-label="${root.i18("Entfernen")}">✕</button>` : ""}</li>`).join("")}</ul></div>
+      <div class="fr-teil">${einst}
+      <button type="button" class="fr-link" id="fr-weg">Raum verlassen</button></div></div>`);
     $("#overlay").scrollTop = oben;
     malQr();
     const cfgNeu = (x) => schicke({ t: "cfg", cfg: { ...cfg, ...x } });
@@ -315,6 +323,7 @@
   const STIL = `
   #overlay:has(.fr){grid-template-columns:minmax(0,1fr)}.fr-panel{max-width:100%;box-sizing:border-box}
   .fr{display:flex;flex-direction:column;gap:10px;text-align:center}
+  .fr-teil{display:flex;flex-direction:column;gap:10px;min-width:0}
   .fr h2{margin:0}.fr p{margin:0}.fr .sub{white-space:normal}
   .panel .fr label{display:block;margin:0;text-align:left;font-weight:600}
   .panel .fr label .seg,.panel .fr label>input[type=text]{margin-top:5px}
@@ -334,7 +343,7 @@
   .fr-leute li.weg span{opacity:.55}.fr-leute small{font-weight:400;opacity:.75}
   .fr-leute button{width:38px;height:38px;border:0;background:none;color:inherit;font-size:16px;cursor:pointer;opacity:.7}
   .fr-info:empty{display:none}.fr-info{font-size:14px;opacity:.8}.fr-warte{padding:6px 0}
-  .fr details{text-align:left}.fr summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:center;gap:6px}
+  .fr details{text-align:left}.fr summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px}.fr summary small{display:block;font-weight:400;font-size:13px;opacity:.8}.fr summary i{flex:none;font-style:normal;text-decoration:underline}
   .panel .fr label.chk{display:flex;gap:10px;align-items:flex-start;margin:6px 0;grid-template-columns:none}
   .panel .fr label.chk input{width:20px;height:20px;margin:2px 0 0;flex:none}.fr .chk small{display:block;font-weight:400;font-size:13px;opacity:.75}
   #fr-balken{position:fixed;z-index:1100;left:8px;right:8px;margin:0 auto;width:fit-content;top:calc(env(safe-area-inset-top,0px) + 6px);transform:translateY(-150%);transition:transform .25s;display:flex;gap:10px;align-items:center;padding:6px 8px 6px 14px;border-radius:12px;background:#17132ef2;color:#fff;font:600 15px/1.25 system-ui,sans-serif;box-shadow:0 4px 18px #0009;visibility:hidden}
@@ -384,7 +393,9 @@ gerade weg ¦ away ¦ ausente
 Entfernen ¦ Remove ¦ Quitar
 KI-Mitspieler {0} ¦ AI players {0} ¦ Jugadores IA {0}
 KI-Stufe {0} ¦ AI level {0} ¦ Nivel de la IA {0}
-Varianten {0} ¦ Variants {0} ¦ Variantes {0}
+Varianten ¦ Variants ¦ Variantes
+keine aktiv ¦ none active ¦ ninguna activa
+ändern ¦ change ¦ cambiar
 {0} KI ({1}) ¦ {0} AI ({1}) ¦ {0} IA ({1})
 Spiel starten ¦ Start game ¦ Empezar partida
 {0} startet das Spiel, sobald alle da sind. ¦ {0} will start the game once everyone is here. ¦ {0} empezará cuando estéis todos.

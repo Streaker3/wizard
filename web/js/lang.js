@@ -443,6 +443,8 @@ Inoffizielles Fan-Projekt nach den offiziellen Regeln – nicht verbunden mit AM
 Runde 1 ¦ Round 1 ¦ Ronda 1
 {0} {1} – {2} Runden insgesamt ¦ {0} {1} – {2} rounds in total ¦ {0} {1} – {2} rondas en total
 Laufendes Spiel abbrechen und neu starten? ¦ Quit the current game and start over? ¦ ¿Abandonar la partida y empezar otra?
+Spiel verlassen ¦ Leave game ¦ Salir
+Weiterspielen ¦ Keep playing ¦ Seguir jugando
 Szene ließ sich nicht erzeugen – nochmal versuchen. ¦ Could not create the scene – try again. ¦ No se pudo crear la escena. Inténtalo de nuevo.
 Menschen ¦ Humans ¦ Humanos
 Elfen ¦ Elves ¦ Elfos

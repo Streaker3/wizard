@@ -1601,6 +1601,38 @@ function mpStarte(s, c) {
   } else { intro = { flipped: true, flipAnim: false, tinted: true }; render(); }
   schedule();
 }
+/* Kleine Pixel-Zeichen statt der glatten System-Emojis: # = Schriftfarbe, o = blasser */
+const pixZeichen = (gitter, farbe = "currentColor") => {
+  const z = gitter.split("|"), w = Math.max(...z.map((x) => x.length));
+  const teile = z.flatMap((r, y) => [...r].map((c, x) => (c === "." ? "" : `<path d="M${x} ${y}h1v1h-1z"${c === "o" ? ' opacity=".5"' : ""}/>`)));
+  return `<svg class="pxz" viewBox="0 0 ${w} ${z.length}" style="width:${w * 2}px;height:${z.length * 2}px" fill="${farbe}" shape-rendering="crispEdges" aria-hidden="true">${teile.join("")}</svg>`;
+};
+const PIX_ZEICHEN = {
+  "👥": pixZeichen("..##....oo..|.####..oooo.|.####..oooo.|..##....oo..|.####..oooo.|######.ooooo|######.ooooo"),
+  "🔗": pixZeichen(".####......|#....#.....|#..####....|#..#.#..#.|.###.#...#|...#....#.|....####..."),
+  "👑": pixZeichen("#....#....#|##..###..##|###.###.###|###########|###########|...........|###########", "#e8b33a"),
+  "💤": pixZeichen("#####.....|...#......|..#.......|.#........|#####.oooo|........o.|.......o..|......oooo", "#b3a6ea"),
+  "📡": pixZeichen(".........oo|......oo.oo|...oo.oo.oo|##.oo.oo.oo|##.oo.oo.oo", "#ff8a7a"),
+  "🤖": pixZeichen("....#....|.#######.|.#..#..#.|##..#..##|.#######.|.#.....#.|.#######.", "#b3a6ea"),
+  "👋": pixZeichen("..#####..|.#######.|##.###.##|##.###.##|#########|##.###.##|.##...##.|..#####..", "#e8b33a"),
+  "✕": pixZeichen("##...##|.##.##.|..###..|.##.##.|##...##"),
+};
+const schmuck = (html) => html.replace(/👥|🔗|👑|💤|📡|🤖|👋|✕/gu, (z) => PIX_ZEICHEN[z]);
+
+/** Rückfrage im Stil des Spiels statt des Browser-Fensters */
+function frage(text, ja, nein, tu) {
+  document.querySelector("#frage")?.remove();
+  const f = el("div", "", `<div class="panel" role="alertdialog" aria-modal="true"><p>${text}</p>
+    <button type="button" class="bigbtn" data-ja>${ja}</button><button type="button" class="bigbtn alt" data-nein>${nein}</button></div>`);
+  f.id = "frage";
+  const zu = () => { f.remove(); document.removeEventListener("keydown", taste, true); };
+  const taste = (e) => { if (e.key === "Escape") { e.stopPropagation(); zu(); } };
+  document.addEventListener("keydown", taste, true);
+  f.onclick = (e) => { if (e.target.closest("[data-ja]")) { zu(); tu(); } else if (e.target === f || e.target.closest("[data-nein]")) zu(); };
+  document.body.appendChild(f);
+  f.querySelector("[data-nein]").focus({ preventScroll: true });
+}
+
 const mpAdapter = {
   spiel: "wizard", titel: "Wizard", min: 3, max: 6, knopf: "bigbtn", knopf2: "bigbtn alt",
   stufen: ["leicht", "mittel", "schwer"].map((l) => [l, LEVEL_NAME[l]]),
@@ -1610,9 +1642,11 @@ const mpAdapter = {
     ["geheim", i18("Geheime Vorhersage"), i18("Die Ansagen bleiben bis zum Rundenende geheim.")],
     ["hellsehen", i18("Hellsehen"), i18("Erste Runde: Du siehst nur die Karten der anderen.")],
     ["zfrei", i18("Hausregel: Nach Zauberer frei"), i18("Liegt ein Zauberer im Stich, muss niemand mehr bedienen.")]],
-  name: () => startOpts.name, toast, start: () => showStart(),
+  name: () => startOpts.name, toast: (t) => toast(schmuck(t)), schmuck, start: () => showStart(),
+  /** Ein neuer Raum beginnt mit den Varianten vom Startbildschirm */
+  vorgabe: () => ({ opts: { pm1: startOpts.pm1, verdeckt: startOpts.verdeckt, geheim: startOpts.geheim, hellsehen: startOpts.hellsehen, zfrei: startOpts.zfrei } }),
   track: (...x) => track("Wizard", ...x),
-  overlay(html) { overlay(html, "start fr-panel"); fitPanel(); },
+  overlay(html) { overlay(schmuck(html), "start fr-panel"); fitPanel(); },
   laeuft: () => MP.an,
   imEnde: () => !!G && G.phase === "gameOver",
   /** Tisch verlassen (zurück in den Raum oder ins Menü) */
@@ -2434,7 +2468,7 @@ function showStart() {
     </details>
     </div>
     <button class="bigbtn" id="btn-start">Spiel starten</button>
-    <button class="bigbtn alt fr-auf" id="btn-freunde">👥 Mit Freunden</button>
+    <button class="bigbtn alt fr-auf" id="btn-freunde">${PIX_ZEICHEN["👥"]} ${i18("Mit Freunden")}</button>
     <p class="fan">Inoffizielles Fan-Projekt nach den offiziellen Regeln – nicht verbunden mit AMIGO.</p>`, "start");
   Logo.draw($("#logo"), 6);
   bindTrainLogo($("#logo"));
@@ -2467,7 +2501,8 @@ function showStart() {
     document.querySelectorAll("#in-level button").forEach((x) => x.classList.toggle("on", x === b));
     upd();
   }));
-  $("#btn-start").onclick = () => {
+  /** Auswahl übernehmen und merken – für das Spiel allein und als Voreinstellung im Raum */
+  const merke = () => {
     startOpts.name = $("#in-name").value.trim().slice(0, 14) || "Du";
     if (/^(du|you|tú|tu)$/i.test(startOpts.name)) startOpts.name = "Du";
     startOpts.pm1 = $("#in-pm1").checked;
@@ -2479,11 +2514,13 @@ function showStart() {
     store.set("wz-verd", startOpts.verdeckt ? "1" : "0"); store.set("wz-geh", startOpts.geheim ? "1" : "0");
     store.set("wz-n", startOpts.n); store.set("wz-level", startOpts.level); store.set("wz-name", startOpts.name);
     store.set("wz-pm1", startOpts.pm1 ? "1" : "0"); store.set("wz-hell", startOpts.hellsehen ? "1" : "0");
+  };
+  $("#btn-start").onclick = () => {
+    merke();
     Portal.open(startGame, () => { closeOverlay(); BG.tint(null, true); });   // Portal öffnet sich, danach startet die Runde
   };
   $("#btn-freunde").onclick = () => {
-    const n = $("#in-name").value.trim().slice(0, 14);
-    if (n && !/^(du|you|tú|tu)$/i.test(n)) { startOpts.name = n; store.set("wz-name", n); }
+    merke();
     Freunde.menu();
   };
   const rs = $("#resume");
@@ -2497,7 +2534,7 @@ function fitPanel() {
   const p = document.querySelector(".panel.start");
   if (!p) return;
   p.style.transform = "";
-  if (innerWidth < 600 && innerHeight > innerWidth) return;   // Handy hochkant: volle Größe, notfalls scrollen
+  if ((innerWidth < 600 && innerHeight > innerWidth) || innerHeight <= 520) return;   // Handy: volle Größe, notfalls scrollen
   const top = p.getBoundingClientRect().top + (document.querySelector("#overlay").scrollTop || 0);
   const avail = innerHeight - Math.max(0, top) - 10;   // Platz unterhalb des oberen Rands des Menüs
   const h = p.offsetHeight;
@@ -2572,8 +2609,10 @@ function bindMenu() {
   $("#m-log").onclick = () => { menu.classList.remove("open"); $("#log").classList.add("open"); renderLog(); };
   $("#log-close").onclick = () => $("#log").classList.remove("open");
   $("#m-new").onclick = () => { menu.classList.remove("open");
-    if (Freunde.an) { if (!G || G.phase === "gameOver" || confirm(i18("Laufendes Spiel verlassen? Die KI spielt dann für dich weiter."))) Freunde.verlasse(); return; }
-    if (!G || G.phase === "gameOver" || confirm(i18("Laufendes Spiel abbrechen und neu starten?"))) showStart(); };
+    const mp = Freunde.an, tu = mp ? Freunde.verlasse : showStart;
+    if (!G || G.phase === "gameOver") return tu();
+    if (mp) frage(i18("Laufendes Spiel verlassen? Die KI spielt dann für dich weiter."), i18("Spiel verlassen"), i18("Weiterspielen"), tu);
+    else frage(i18("Laufendes Spiel abbrechen und neu starten?"), i18("Neues Spiel"), i18("Weiterspielen"), tu); };
   document.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT") return;
     if (e.key === "Escape") {
