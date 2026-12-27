@@ -1165,7 +1165,7 @@ function renderActions() {
   const se = $("#show-end");
   if (se) se.onclick = showResults;
   const ag = $("#again");
-  if (ag) ag.onclick = showStart;
+  if (ag) ag.onclick = MP.an ? Freunde.zumRaum : showStart;
 }
 
 function tipLine() {
@@ -1461,16 +1461,17 @@ const SECRET_SKIP = false;   // auf true setzen, um den Doppeltipp wieder einzus
 
 // ------------------------------------------------------------------ Spielablauf
 function save() {
-  if (!G) return;
+  if (!G || MP.an) return;   // mit Freunden liegt der Stand auf dem Server
   store.set("wz-save", JSON.stringify({ G, cfg }));
   if (coach) store.set("wz-coach", JSON.stringify(coach));
 }
 
-function apply(action, fromRect = null) {
+/** action ausführen – oder, mit Freunden, den fertigen Schritt vom Server übernehmen */
+function apply(action, fromRect = null, schritt = null) {
   let ev;
   try { if (coach) Coach.before(coach, G, action); } catch (e) { console.warn("Rückblick:", e); }
   try {
-    ev = W.act(G, action);
+    ev = schritt ? mpNimm(schritt) : W.act(G, action);
   } catch (e) {
     toast(i18(e.message));
     Snd.play("err");
@@ -1526,8 +1527,9 @@ function handleEvent(ev) {
 
 function humanAct(action, srcEl = null) {
   if (busy || !G || G.toAct !== 0) return;
-  if (TRAIN && !trainPass && trainNeeded(action)) { trainGate(action); return; }
+  if (TRAIN && !MP.an && !trainPass && trainNeeded(action)) { trainGate(action); return; }
   const rect = srcEl ? srcEl.getBoundingClientRect() : null;
+  if (MP.an) { if (!MP.q.length && Date.now() > MP.warte) { MP.rect = rect; MP.warte = Date.now() + 4000; Freunde.zug(action); } return; }
   if (apply(action, rect)) schedule();
 }
 
@@ -1550,6 +1552,90 @@ function playPremove() {
     humanAct({ type: "play", card: c }, elc);
   }, FAST ? 10 : 420);
 }
+
+// ------------------------------------------------------------------ Mit Freunden (js/freunde.js): der Server führt die Partie
+// Er schickt jeden Zug als { ev, s }: was passiert ist und wie der Tisch danach aus deiner Sicht aussieht.
+// Die Züge kommen in eine Warteschlange und werden im gewohnten Tempo gezeigt.
+const MP = { an: false, q: [], rect: null, warte: 0 };
+const GESICHTER = AVATAR_KEY.slice();
+function mpNimm({ s, ev, nr }) {
+  s.log = G.log.concat(s.log).slice(-600);
+  G = s;
+  Freunde.nr = nr;
+  return ev;
+}
+/** Nächsten Zug aus der Warteschlange zeigen (nach der üblichen Denkpause) */
+function mpTakt(botDelay) {
+  const { ev } = MP.q[0], ich = ev.p === 0;
+  if (!ich && introBusy()) { botTimer = setTimeout(schedule, revealUntil - Date.now() + 40); return; }
+  if (!ich && holdBusy()) { botTimer = setTimeout(schedule, bidHold.until - Date.now() + 40); return; }
+  const los = () => {
+    const x = MP.q.shift();
+    if (!x) return;
+    let r = ich ? MP.rect : null;
+    if (!ich && ev.kind === "play") r = platzRect(ev.p);
+    MP.rect = null;
+    if (ev.kind === "round" || ev.kind === "gameOver") closeOverlay();
+    apply(null, r, x);
+    schedule();
+  };
+  if (ich || ev.kind === "round" || ev.kind === "gameOver") return los();
+  botTimer = setTimeout(los, FAST ? 5 : (ev.kind === "bid" ? botDelay * 0.9 : botDelay) * (MP.q.length > 10 ? 0.4 : 1));
+}
+/** Partie (oder der aktuelle Stand nach einer Unterbrechung) beginnt */
+function mpStarte(s, c) {
+  const neu = s.round === 1 && s.trickNo === 1 && !s.trick.length && s.bids.every((b) => b === null) && s.log.length < 4;
+  Snd.init();
+  MP.an = true; MP.q = []; MP.rect = null; MP.warte = 0;
+  cfg = { name: s.names[0], n: s.n, level: c.level, opts: s.opts, ki: c.ki };
+  G = s; coach = null; bubbles = {}; tip = null; premove = null; handSel = null; countUp.done = s.roundResult; showResults.done = false;
+  revealUntil = 0; bidHold = { until: 0, stampAt: 0 };
+  inGame(true);
+  trainClose();
+  BG.tint(null, true);
+  closeOverlay();
+  if (neu) {
+    dealAnim = true; startReveal(); render(); dealSoon(); dealAnim = false;
+    banner(i18("Runde 1"), i18`${nameOf(G.dealer)} ${isMe(G.dealer) ? i18("gibst") : i18("gibt")} – ${G.rounds} Runden insgesamt`, false, 1.8);
+    if (G.trumpCard !== null && W.isZ(G.trumpCard)) toast(i18`Zauberer aufgedeckt – ${isMe(G.dealer) ? i18("du bestimmst") : i18`${pName(G.dealer)} bestimmt`} den Trumpf.`);
+  } else { intro = { flipped: true, flipAnim: false, tinted: true }; render(); }
+  schedule();
+}
+const mpAdapter = {
+  spiel: "wizard", titel: "Wizard", min: 3, max: 6, knopf: "bigbtn", knopf2: "bigbtn alt",
+  stufen: ["leicht", "mittel", "schwer"].map((l) => [l, LEVEL_NAME[l]]),
+  eines: ["pm1", "verdeckt", "geheim"],
+  optionen: [["pm1", i18("Plus/minus Eins"), i18("Die Ansagen dürfen zusammen nicht die Stichzahl ergeben.")],
+    ["verdeckt", i18("Verdeckter Tipp"), i18("Alle sagen geheim an, dann wird gleichzeitig aufgedeckt.")],
+    ["geheim", i18("Geheime Vorhersage"), i18("Die Ansagen bleiben bis zum Rundenende geheim.")],
+    ["hellsehen", i18("Hellsehen"), i18("Erste Runde: Du siehst nur die Karten der anderen.")],
+    ["zfrei", i18("Hausregel: Nach Zauberer frei"), i18("Liegt ein Zauberer im Stich, muss niemand mehr bedienen.")]],
+  name: () => startOpts.name, toast, start: () => showStart(),
+  track: (...x) => track("Wizard", ...x),
+  overlay(html) { overlay(html, "start fr-panel"); fitPanel(); },
+  laeuft: () => MP.an,
+  imEnde: () => !!G && G.phase === "gameOver",
+  /** Tisch verlassen (zurück in den Raum oder ins Menü) */
+  halt() {
+    if (!MP.an) return;
+    clearTimeout(botTimer);
+    MP.an = false; MP.q = []; busy = false; G = null; premove = null; handSel = null;
+    AVATAR_KEY.splice(0, 6, ...GESICHTER);
+    BG.tint(null, true);
+    inGame(false);
+  },
+  leute(sitze) { AVATAR_KEY.splice(0, 6, ...Freunde.gesichter(sitze, GESICHTER)); },
+  starte: mpStarte,
+  stand(s) { mpStarte(s, cfg); },
+  schritte(liste) {
+    MP.q.push(...liste);
+    MP.warte = 0;
+    if (!G || G.phase === "trickDone") return;   // der Stich wird gerade eingesammelt, danach geht es von selbst weiter
+    schedule();
+  },
+  frei() { MP.warte = 0; },
+  nein(text) { MP.rect = null; MP.warte = 0; toast(text); Snd.play("err"); render(); },
+};
 
 function schedule() {
   clearTimeout(botTimer);
@@ -1575,6 +1661,7 @@ function schedule() {
     return;
   }
   busy = false;
+  if (MP.an && MP.q.length) { mpTakt(botDelay); return; }
   if (G.phase === "roundDone") {
     roundEndEffects();
     botTimer = setTimeout(showRoundResult, FAST ? 10 : 1200);
@@ -1582,18 +1669,21 @@ function schedule() {
   }
   if (G.phase === "gameOver") { showResults(); return; }
   if (G.toAct === 0 && G.phase === "play" && premove !== null) { playPremove(); return; }
-  if (G.toAct === 0 || G.toAct === null) return;
+  if (G.toAct === 0 || G.toAct === null || MP.an) return;
   if (introBusy()) { botTimer = setTimeout(schedule, revealUntil - Date.now() + 40); return; }
   if (holdBusy()) { botTimer = setTimeout(schedule, bidHold.until - Date.now() + 40); return; }
   botTimer = setTimeout(() => {
     const p = G.toAct;
     const a = AI.decide(G, p, cfg.level);
-    const from = a.type === "play" ? seatRect(p) : null;
-    // Gegnerkarten fliegen in Kartengröße vom Platz los
-    const r = from ? { left: from.left + from.width / 2 - 18 * stageScale, top: from.top, width: 36 * stageScale, height: 54 * stageScale } : null;
-    apply(a, r);
+    apply(a, a.type === "play" ? platzRect(p) : null);
     schedule();
   }, FAST ? 5 : G.phase === "bid" ? botDelay * 0.9 : botDelay);
+}
+
+/** Gegnerkarten fliegen in Kartengröße vom Platz los */
+function platzRect(p) {
+  const from = seatRect(p);
+  return from ? { left: from.left + from.width / 2 - 18 * stageScale, top: from.top, width: 36 * stageScale, height: 54 * stageScale } : null;
 }
 
 function collectTrick(w) {
@@ -1604,7 +1694,10 @@ function collectTrick(w) {
   const done = () => {
     if (fired || !G || G.phase !== "trickDone") return;
     fired = true;
-    apply({ type: "collect" });
+    if (MP.an) {
+      if (!MP.q.length) return Freunde.neuerStand();
+      apply(null, null, MP.q.shift());
+    } else apply({ type: "collect" });
     schedule();
   };
   if (!r || FAST || !tcs.length) return done();
@@ -1657,7 +1750,7 @@ function overlay(html, cls = "") {
   const o = $("#overlay");
   o.innerHTML = `<div class="panel ${cls}">${html}</div>`;
   o.classList.add("show");
-  if (cls === "start") StartBG.show(); else StartBG.hide();
+  if (cls.startsWith("start")) StartBG.show(); else StartBG.hide();
   return o;
 }
 const closeOverlay = () => { $("#overlay").classList.remove("show"); $("#overlay").innerHTML = ""; StartBG.hide(); };
@@ -1701,9 +1794,10 @@ function showRoundResult() {
     </div>
     <button class="bigbtn" id="next-round">${last ? i18("Zum Endergebnis") : i18`Weiter zu Runde ${G.round + 1}`}</button>
     <button class="bigbtn alt" id="open-block">📜 Block der Wahrheit</button>`, "rres");
-  $("#next-round").onclick = () => { closeOverlay(); apply({ type: "next" }); schedule(); };
+  $("#next-round").onclick = () => { if (MP.an) return Freunde.weiter(); closeOverlay(); apply({ type: "next" }); schedule(); };
   $("#open-block").onclick = () => showBlock(showRoundResult);
   if (animate) countUp(h, before, after);
+  if (MP.an) Freunde.bereit();
 }
 
 /** Erst zählen die Punkte in der alten Reihenfolge hoch, dann rutschen die Spieler auf ihre neuen Plätze */
@@ -1832,7 +1926,7 @@ function gameInfoHTML() {
   const o = G.opts || {};
   const rules = [o.pm1 && i18("Plus/minus Eins"), o.hellsehen && i18("Hellsehen"), o.verdeckt && i18("Verdeckter Tipp"), o.geheim && i18("Geheime Vorhersage"), o.zfrei && i18("Nach Zauberer frei")].filter(Boolean);
   return i18`<div class="res-info">
-    <div><span>KI-Stufe</span><b>${LEVEL_NAME[cfg.level] || cfg.level}</b></div>
+    <div><span>KI-Stufe</span><b>${MP.an && !cfg.ki ? "–" : LEVEL_NAME[cfg.level] || cfg.level}</b></div>
     <div><span>Spieler</span><b>${G.n}</b></div>
     <div class="wide"><span>Regeln</span><b>${rules.length ? rules.join(" · ") : i18("Standard (offizielle Regeln)")}</b></div></div>`;
 }
@@ -1852,14 +1946,14 @@ function showResults() {
     <div class="results">${rows}</div>
     ${chartSVG()}
     ${coach && coach.points.length > 3 ? i18`<button class="bigbtn" id="res-review">🔮 Deine Partie im Rückblick</button>` : ""}
-    <button class="bigbtn ${coach && coach.points.length > 3 ? "alt" : ""}" id="res-new">Neues Spiel</button>
+    <button class="bigbtn ${coach && coach.points.length > 3 ? "alt" : ""}" id="res-new">${MP.an ? i18("Nochmal mit Freunden") : i18("Neues Spiel")}</button>
     <button class="bigbtn alt" id="res-block">📜 Block der Wahrheit</button>`, "results");
-  $("#res-new").onclick = showStart;
+  $("#res-new").onclick = MP.an ? Freunde.zumRaum : showStart;
   if ($("#res-review")) $("#res-review").onclick = () => showReview(showResults);
   $("#res-block").onclick = () => showBlock(showResults);
   if (!showResults.done) {
     const me = rk.find((r) => r.p === 0);
-    track("Wizard", "Ende", `${G.n} Spieler`, LV_TRACK[cfg.level] || cfg.level, `Platz ${me.place}`);
+    track("Wizard", "Ende", `${G.n} Spieler`, MP.an ? "Freunde" : LV_TRACK[cfg.level] || cfg.level, `Platz ${me.place}`);
     track("Wizard", "Punkte", `${G.n} Spieler`, scoreBucket(G.scores[0]));
   }
   if (iWin && !showResults.done) { confetti(); Snd.play("fanfare"); FX.fireworks(7); }
@@ -2303,6 +2397,7 @@ let startOpts = {
 
 const inGame = (on) => { try { sessionStorage.setItem("wz-imspiel", on ? "1" : "0"); } catch (e) { /* egal */ } };
 function showStart() {
+  if (Freunde.an) return;   // im Raum gibt es ein eigenes Menü
   clearTimeout(botTimer);
   let saved = null;
   inGame(false);
@@ -2339,6 +2434,7 @@ function showStart() {
     </details>
     </div>
     <button class="bigbtn" id="btn-start">Spiel starten</button>
+    <button class="bigbtn alt fr-auf" id="btn-freunde">👥 Mit Freunden</button>
     <p class="fan">Inoffizielles Fan-Projekt nach den offiziellen Regeln – nicht verbunden mit AMIGO.</p>`, "start");
   Logo.draw($("#logo"), 6);
   bindTrainLogo($("#logo"));
@@ -2384,6 +2480,11 @@ function showStart() {
     store.set("wz-n", startOpts.n); store.set("wz-level", startOpts.level); store.set("wz-name", startOpts.name);
     store.set("wz-pm1", startOpts.pm1 ? "1" : "0"); store.set("wz-hell", startOpts.hellsehen ? "1" : "0");
     Portal.open(startGame, () => { closeOverlay(); BG.tint(null, true); });   // Portal öffnet sich, danach startet die Runde
+  };
+  $("#btn-freunde").onclick = () => {
+    const n = $("#in-name").value.trim().slice(0, 14);
+    if (n && !/^(du|you|tú|tu)$/i.test(n)) { startOpts.name = n; store.set("wz-name", n); }
+    Freunde.menu();
   };
   const rs = $("#resume");
   if (rs) rs.onclick = () => Portal.open(() => resume(saved), () => { closeOverlay(); BG.tint(null, true); });
@@ -2470,7 +2571,9 @@ function bindMenu() {
   $("#m-rules").onclick = () => { menu.classList.remove("open"); showRules(); };
   $("#m-log").onclick = () => { menu.classList.remove("open"); $("#log").classList.add("open"); renderLog(); };
   $("#log-close").onclick = () => $("#log").classList.remove("open");
-  $("#m-new").onclick = () => { menu.classList.remove("open"); if (!G || G.phase === "gameOver" || confirm(i18("Laufendes Spiel abbrechen und neu starten?"))) showStart(); };
+  $("#m-new").onclick = () => { menu.classList.remove("open");
+    if (Freunde.an) { if (!G || G.phase === "gameOver" || confirm(i18("Laufendes Spiel verlassen? Die KI spielt dann für dich weiter."))) Freunde.verlasse(); return; }
+    if (!G || G.phase === "gameOver" || confirm(i18("Laufendes Spiel abbrechen und neu starten?"))) showStart(); };
   document.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT") return;
     if (e.key === "Escape") {
@@ -2612,7 +2715,7 @@ updCrt();
 
 
 fit();
-showStart();
+if (!Freunde.init(mpAdapter)) showStart();
 // Sobald bekannt ist, welche Kartenbilder es gibt, neu zeichnen
 Cards.ready.then(() => { if (G) render(); else if (document.querySelector(".panel.start")) showStart(); });
 

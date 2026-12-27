@@ -77,3 +77,7 @@ Zusätzlich zu den rechnenden Gegnern gibt es eine per Reinforcement Learning tr
 - **Testen + ins Spiel übernehmen:** Doppelklick auf `KI testen.command` (exportiert `best.pt`, spielt 40 Partien gegen „Mittel“)
 - **Belohnung:** Rundenpunkte / 100 plus 2 für den Sieg. „best.pt“ = höchste Siegquote gegen „Mittel“ (Messung alle 50 Iterationen).
 - **Abgleich Python ↔ Browser:** `.venv/bin/python tests/parity_dump.py && .venv/bin/python export_web_model.py checkpoints/latest.pt && node tests/parity_check.js`
+
+## Mit Freunden
+
+Über „Mit Freunden“ spielt jeder am eigenen Handy. Die Partie führt ein kleiner Server (Projekt `Spiele-Server`, Cloudflare), der auch fehlende Plätze mit der KI füllt. In `web/app.js` steckt nur der Anschluss (`MP`, `mpAdapter`); `web/js/freunde.js` und `web/js/qr.js` sind Kopien aus `Spiele-Server/browser`. Nach Änderungen an Regeln oder KI muss auch der Server neu hochgeladen werden.
