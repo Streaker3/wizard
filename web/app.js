@@ -2442,7 +2442,6 @@ function showStart() {
     <canvas class="logo" id="logo" aria-label="Wizard"></canvas>
     <p class="sub">Das Stich-Vorhersage-Spiel · offizielle Regeln</p>
     <div class="st-lang">${i18.seg()}</div>
-    ${canResume ? i18`<button class="bigbtn alt" id="resume">▶ Weiterspielen (Runde ${saved.G.round} von ${saved.G.rounds})</button>` : ""}
     <button class="st-more" id="st-more">⚙ Einstellungen <span>▾</span></button>
     <div class="st-setup">
     <label>Dein Name <input type="text" id="in-name" value="${shownName(startOpts.name).replace(/"/g, "")}" maxlength="14"></label>
@@ -2467,7 +2466,7 @@ function showStart() {
     </div>
     </details>
     </div>
-    <button class="bigbtn" id="btn-start">Spiel starten</button>
+    <div class="st-los">${canResume ? `<button class="bigbtn alt" id="resume">${i18("Weiterspielen")}<small>${saved.G.round}/${saved.G.rounds}</small></button>` : ""}<button class="bigbtn" id="btn-start">Spiel starten</button></div>
     <button class="bigbtn alt fr-auf" id="btn-freunde">${PIX_ZEICHEN["👥"]} ${i18("Mit Freunden")}</button>
     <p class="fan">Inoffizielles Fan-Projekt nach den offiziellen Regeln – nicht verbunden mit AMIGO.</p>`, "start");
   Logo.draw($("#logo"), 6);

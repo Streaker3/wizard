@@ -2376,3 +2376,12 @@ body #fr-balken button { min-height: 40px; border-radius: 6px; font: 700 16px "P
   .fr-raum { display: grid !important; grid-template-columns: 1fr 1fr; column-gap: 22px !important; align-items: start; }
   .fr-raum > h2 { grid-column: 1 / -1; }
 }
+
+/* Angefangene Partie: „Weiterspielen“ steht neben „Spiel starten“, die Runde klein darunter */
+.st-los { display: flex; gap: 12px; }
+.panel.start .st-los > .bigbtn { flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 4px; line-height: 1.1; }
+.panel.start .st-los > #resume { margin: 14px 0 0; }
+.panel.start .st-los:has(#resume) > .bigbtn { font-size: 19px; min-height: 58px !important; }
+#resume small { display: block; margin-top: 6px; font: 400 10px/1 "Press Start 2P", monospace; }
+@media (max-width: 600px) and (orientation: portrait) { .panel.start.sv-b .st-los > #resume { margin-top: clamp(10px, 1.8vh, 18px); padding: 6px 4px; } }
+@media (max-height: 520px) and (orientation: landscape) { .panel.start.sv-b .st-los > #resume { margin-top: 10px; } .panel.start .st-los:has(#resume) > .bigbtn { min-height: 48px !important; font-size: 17px; } }
